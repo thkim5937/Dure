@@ -21,7 +21,9 @@ NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 SENDER, RECEIVER = 1, 2
 
 
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def make(source=RequestSource.PROFILE, **kw):
+    kw.setdefault("collaboration_types", [CollabType.OTHER])
     return create_request(1, SENDER, RECEIVER, source, **kw)
 
 
@@ -61,17 +63,18 @@ def test_other_sources_reject_post_id(source):
         make(source, post_id=10)
 
 
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def test_optional_fields_stored():
     r = make(
         message="hi",
         match_id=5,
-        collab_type=CollabType.POPUP,
-        desired_timing="next month",
+        collaboration_types=[CollabType.POP_UP],
+        preferred_period="next month",
     )
-    assert (r.message, r.match_id, r.collab_type, r.desired_timing) == (
+    assert (r.message, r.match_id, r.collaboration_types, r.preferred_period) == (
         "hi",
         5,
-        CollabType.POPUP,
+        (CollabType.POP_UP,),
         "next month",
     )
 
@@ -134,7 +137,7 @@ def test_non_receiver_rejected(action, actor):
 
 def test_cannot_request_self():
     with pytest.raises(InvalidRequest):
-        create_request(1, 1, 1, RequestSource.PROFILE)
+        create_request(1, 1, 1, RequestSource.PROFILE, [CollabType.OTHER])
 
 
 def test_original_unchanged():
@@ -149,4 +152,28 @@ def test_original_unchanged():
 @pytest.mark.parametrize("bad_id", [0, -1, "1", True, 1.0, None])
 def test_invalid_id_rejected(bad_id):
     with pytest.raises(InvalidRequest):
-        create_request(bad_id, SENDER, RECEIVER, RequestSource.PROFILE)
+        create_request(bad_id, SENDER, RECEIVER, RequestSource.PROFILE, [CollabType.OTHER])
+
+
+def test_collab_type_values_match_db_check_constraint():
+    assert {t.value for t in CollabType} == {
+        "mutual_promotion",
+        "joint_product",
+        "pop_up",
+        "joint_event",
+        "other",
+    }
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"collaboration_types": []},
+        {"collaboration_types": [CollabType.OTHER, CollabType.OTHER]},
+        {"message": "x" * 501},
+        {"preferred_period": "x" * 51},
+    ],
+)
+def test_collaboration_fields_validated(kw):
+    with pytest.raises(InvalidRequest):
+        make(**kw)

@@ -25,6 +25,10 @@ class CollabRequestRepository(Protocol):
         """Replace an existing request. Raises NotFoundInRepository if unknown."""
         ...
 
+    def find_project_id(self, request_id: int) -> int | None:
+        """The project created when the request was accepted, or None."""
+        ...
+
     def list_sent(self, business_id: int) -> list[CollabRequest]:
         """Requests sent by business_id, in insertion order."""
         ...

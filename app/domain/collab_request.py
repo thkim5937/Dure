@@ -1,5 +1,6 @@
 """Collaboration request state machine. Pure logic: no web or database imports."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -46,12 +47,17 @@ class RequestSource(StrEnum):
     PROFILE = "profile"
 
 
-# PROVISIONAL: these values are not final until the data teammate fixes the DB catalog.
+# Values mirror the DB CHECK constraint on collaboration_types.
 class CollabType(StrEnum):
-    LIMITED_PRODUCT = "limited_product"
-    POPUP = "popup"
+    MUTUAL_PROMOTION = "mutual_promotion"
+    JOINT_PRODUCT = "joint_product"
+    POP_UP = "pop_up"
     JOINT_EVENT = "joint_event"
-    SNS_COLLAB = "sns_collab"
+    OTHER = "other"
+
+
+MESSAGE_MAX = 500
+PREFERRED_PERIOD_MAX = 50
 
 
 # Single source of truth: current status -> statuses it may move to.
@@ -75,8 +81,8 @@ class CollabRequest:
     post_id: int | None = None
     message: str | None = None
     match_id: int | None = None
-    collab_type: CollabType | None = None
-    desired_timing: str | None = None
+    collaboration_types: tuple[CollabType, ...] = ()
+    preferred_period: str | None = None
     responded_at: datetime | None = None
 
 
@@ -85,16 +91,22 @@ def create_request(
     sender_business_id: int,
     receiver_business_id: int,
     source: RequestSource,
+    collaboration_types: Sequence[CollabType],
     post_id: int | None = None,
     message: str | None = None,
     match_id: int | None = None,
-    collab_type: CollabType | None = None,
-    desired_timing: str | None = None,
+    preferred_period: str | None = None,
 ) -> CollabRequest:
     if isinstance(id, bool) or not isinstance(id, int) or id <= 0:
         raise InvalidRequest("id must be a positive integer")
     if sender_business_id == receiver_business_id:
         raise InvalidRequest("A business cannot send a request to itself")
+    if not collaboration_types or len(set(collaboration_types)) != len(collaboration_types):
+        raise InvalidRequest("collaboration_types needs at least one value, without duplicates")
+    if message is not None and len(message) > MESSAGE_MAX:
+        raise InvalidRequest(f"message must be at most {MESSAGE_MAX} characters")
+    if preferred_period is not None and len(preferred_period) > PREFERRED_PERIOD_MAX:
+        raise InvalidRequest(f"preferred_period must be at most {PREFERRED_PERIOD_MAX} characters")
     if source == RequestSource.COLLAB_POST and post_id is None:
         raise InvalidRequest("COLLAB_POST requests require post_id")
     if source != RequestSource.COLLAB_POST and post_id is not None:
@@ -108,8 +120,8 @@ def create_request(
         post_id=post_id,
         message=message,
         match_id=match_id,
-        collab_type=collab_type,
-        desired_timing=desired_timing,
+        collaboration_types=tuple(collaboration_types),
+        preferred_period=preferred_period,
     )
 
 

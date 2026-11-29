@@ -55,16 +55,20 @@ def test_error_code_enum_matches_code():
     assert set(enum) == {c.value for c in ErrorCode}
 
 
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def test_collab_request_enums_match_domain():
     props = SCHEMAS["CollabRequest"]["properties"]
     assert set(props["status"]["enum"]) == {s.value for s in RequestStatus}
     assert set(props["source"]["enum"]) == {s.value for s in RequestSource}
-    assert set(props["collab_type"]["enum"]) - {None} == {t.value for t in CollabType}
+    assert set(SCHEMAS["CollaborationType"]["enum"]) == {t.value for t in CollabType}
 
 
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def test_collab_request_properties_match_domain():
-    props = set(SCHEMAS["CollabRequest"]["properties"])
-    assert props == {f.name for f in dataclasses.fields(CollabRequest)}
+    # the create body fields (contract) must all exist on the domain entity
+    body = set(SCHEMAS["CollabRequestCreate"]["properties"])
+    fields = {f.name for f in dataclasses.fields(CollabRequest)}
+    assert body | {"id", "status", "responded_at"} == fields
 
 
 def test_cancel_operation_declares_errors():
@@ -131,7 +135,9 @@ def test_business_id_query_only_on_recommendations_and_measurements():
 
 
 def test_recommendation_requires_match_id():
-    assert any("match_id" in part.get("required", []) for part in SCHEMAS["Recommendation"]["allOf"])
+    assert any(
+        "match_id" in part.get("required", []) for part in SCHEMAS["Recommendation"]["allOf"]
+    )
 
 
 def test_status_and_source_enums_are_database_values():
@@ -277,7 +283,13 @@ def test_collab_request_create_uses_new_field_names():
     assert schema["properties"]["collaboration_types"]["minItems"] == 1
     item_ref = schema["properties"]["collaboration_types"]["items"]["$ref"]
     types_enum = SCHEMAS[item_ref.rsplit("/", 1)[-1]]["enum"]
-    assert set(types_enum) == {"mutual_promotion", "joint_product", "pop_up", "joint_event", "other"}
+    assert set(types_enum) == {
+        "mutual_promotion",
+        "joint_product",
+        "pop_up",
+        "joint_event",
+        "other",
+    }
     assert len(types_enum) == 5
     assert set(schema["properties"]["source"]["enum"]) == {
         "ai_recommendation",

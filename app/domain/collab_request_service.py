@@ -1,7 +1,6 @@
 """Collaboration request use cases. Pure logic over ports: no web or database imports."""
 
-from collections.abc import Callable
-from dataclasses import replace
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from itertools import count
 
@@ -47,11 +46,11 @@ class CollabRequestService:
         sender_business_id: int,
         receiver_business_id: int,
         source: RequestSource,
+        collaboration_types: Sequence[CollabType],
         match_id: int | None = None,
         post_id: int | None = None,
         message: str | None = None,
-        collab_type: CollabType | None = None,
-        desired_timing: str | None = None,
+        preferred_period: str | None = None,
     ) -> CollabRequest:
         if sender_business_id == receiver_business_id:
             raise InvalidRequest("A business cannot send a request to itself")
@@ -63,11 +62,11 @@ class CollabRequestService:
             sender_business_id,
             receiver_business_id,
             source,
+            collaboration_types,
             post_id=post_id,
             message=message,
             match_id=match_id,
-            collab_type=collab_type,
-            desired_timing=desired_timing,
+            preferred_period=preferred_period,
         )
         self._repo.add(request)
         return request
@@ -81,9 +80,11 @@ class CollabRequestService:
     def cancel(self, owner_id: str, request_id: int) -> CollabRequest:
         request = self._load(request_id)
         self._require_owner(owner_id, request.sender_business_id)
-        cancelled = cr.cancel(request, request.sender_business_id, self._clock())
-        # assumption: only accept/reject are "responses"; cancel leaves responded_at empty
-        return self._save(replace(cancelled, responded_at=None))
+        # contract v0.3.0 E-16 returns responded_at, so cancel keeps the transition time
+        return self._save(cr.cancel(request, request.sender_business_id, self._clock()))
+
+    def find_project_id(self, request_id: int) -> int | None:
+        return self._repo.find_project_id(request_id)
 
     def _respond(self, owner_id: str, request_id: int, action) -> CollabRequest:
         request = self._load(request_id)

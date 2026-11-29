@@ -58,10 +58,15 @@ class Api:
         return res
 
     def create(self, **over):
-        body = {"sender_business_id": SENDER, "receiver_business_id": RECEIVER, "source": "profile"}
+        body = {
+            "sender_business_id": SENDER,
+            "receiver_business_id": RECEIVER,
+            "source": "profile",
+            "collaboration_types": ["other"],
+        }
         res = self.call("create", body={**body, **over})
         assert res.status_code == 201, res.text
-        return res.json()["data"]["id"]
+        return res.json()["data"]["request_id"]
 
 
 _seen: set[tuple[str, str]] = set()
@@ -97,6 +102,7 @@ def assert_error(res, status, code):
     assert "owner" not in res.text.lower()
 
 
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def test_create_success_matches_contract(api):
     res = api.call(
         "create",
@@ -105,41 +111,53 @@ def test_create_success_matches_contract(api):
             "receiver_business_id": RECEIVER,
             "source": "ai_recommendation",
             "message": "hi",
-            "collab_type": "joint_event",
-            "desired_timing": "next month",
+            "collaboration_types": ["joint_product", "pop_up"],
+            "preferred_period": "next month",
         },
     )
     assert res.status_code == 201
     validate_response("create", res)
-    data = res.json()["data"]
-    assert data["status"] == "pending" and data["source"] == "ai_recommendation"
-    assert data["responded_at"] is None
+    assert res.json()["data"] == {"request_id": 1, "status": "pending"}
 
 
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def test_accept_success_matches_contract(api):
     rid = api.create()
     res = api.as_owner(BOB).call("accept", rid)
     assert res.status_code == 200
     validate_response("accept", res)
-    assert res.json()["data"]["status"] == "accepted"
-    assert res.json()["data"]["responded_at"] == "2026-10-08T09:00:00Z"
+    assert res.json()["data"] == {
+        "request_id": rid,
+        "status": "accepted",
+        "responded_at": "2026-10-08T09:00:00Z",
+        "project_id": 1,
+    }
 
 
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def test_reject_success_matches_contract(api):
     rid = api.create()
     res = api.as_owner(BOB).call("reject", rid)
     assert res.status_code == 200
     validate_response("reject", res)
-    assert res.json()["data"]["status"] == "rejected"
+    assert res.json()["data"] == {
+        "request_id": rid,
+        "status": "rejected",
+        "responded_at": "2026-10-08T09:00:00Z",
+    }
 
 
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def test_cancel_success_matches_contract(api):
     rid = api.create()
     res = api.call("cancel", rid)
     assert res.status_code == 200
     validate_response("cancel", res)
-    assert res.json()["data"]["status"] == "cancelled"
-    assert res.json()["data"]["responded_at"] is None
+    assert res.json()["data"] == {
+        "request_id": rid,
+        "status": "cancelled",
+        "responded_at": "2026-10-08T09:00:00Z",
+    }
 
 
 @pytest.mark.parametrize("op", OPS)
@@ -147,13 +165,23 @@ def test_cancel_success_matches_contract(api):
     "headers", [{}, {"Authorization": "Bearer bad"}, {"Authorization": "Basic tok"}]
 )
 def test_missing_or_invalid_authorization_is_401(api, op, headers):
-    body = {"sender_business_id": SENDER, "receiver_business_id": RECEIVER, "source": "profile"}
+    body = {
+        "sender_business_id": SENDER,
+        "receiver_business_id": RECEIVER,
+        "source": "profile",
+        "collaboration_types": ["other"],
+    }
     res = api.call(op, 1, body if op == "create" else None, headers)
     assert_error(res, 401, "AUTH_REQUIRED")
 
 
 def test_create_by_non_owner_is_403(api):
-    body = {"sender_business_id": SENDER, "receiver_business_id": RECEIVER, "source": "profile"}
+    body = {
+        "sender_business_id": SENDER,
+        "receiver_business_id": RECEIVER,
+        "source": "profile",
+        "collaboration_types": ["other"],
+    }
     res = api.as_owner(BOB).call("create", body=body)
     assert_error(res, 403, "AUTH_FORBIDDEN")
 
@@ -171,12 +199,22 @@ def test_duplicate_pending_in_both_directions_is_409(api):
     api.create()
     same = api.call(
         "create",
-        body={"sender_business_id": SENDER, "receiver_business_id": RECEIVER, "source": "profile"},
+        body={
+            "sender_business_id": SENDER,
+            "receiver_business_id": RECEIVER,
+            "source": "profile",
+            "collaboration_types": ["other"],
+        },
     )
     assert_error(same, 409, "REQUEST_INVALID_STATE")
     reverse = api.as_owner(BOB).call(
         "create",
-        body={"sender_business_id": RECEIVER, "receiver_business_id": SENDER, "source": "profile"},
+        body={
+            "sender_business_id": RECEIVER,
+            "receiver_business_id": SENDER,
+            "source": "profile",
+            "collaboration_types": ["other"],
+        },
     )
     assert_error(reverse, 409, "REQUEST_INVALID_STATE")
 
@@ -206,19 +244,40 @@ def test_unknown_id_is_404_before_ownership(api, op):
         {"receiver_business_id": "3"},
         {"sender_business_id": 0},
         {"source": "newsletter"},
-        {"collab_type": "barbecue"},
+        {"collaboration_types": ["barbecue"]},
         {"extra_field": 1},
+        {"collab_type": "joint_event"},  # old field name is now an unknown field
+        {"desired_timing": "soon"},
+        {"collaboration_types": []},
+        {"collaboration_types": ["other", "other"]},
+        {"collaboration_types": "other"},
+        {"preferred_period": "x" * 51},
+        {"message": "x" * 501},
     ],
 )
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def test_invalid_body_is_422(api, over):
-    body = {"sender_business_id": SENDER, "receiver_business_id": RECEIVER, "source": "profile"}
+    body = {
+        "sender_business_id": SENDER,
+        "receiver_business_id": RECEIVER,
+        "source": "profile",
+        "collaboration_types": ["other"],
+    }
     res = api.call("create", body={**body, **over})
     assert_error(res, 422, "REQUEST_VALIDATION_FAILED")
     assert res.json()["error"]["details"]
 
 
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def test_missing_sender_is_422(api):
-    res = api.call("create", body={"receiver_business_id": RECEIVER, "source": "profile"})
+    res = api.call(
+        "create",
+        body={
+            "receiver_business_id": RECEIVER,
+            "source": "profile",
+            "collaboration_types": ["other"],
+        },
+    )
     assert_error(res, 422, "REQUEST_VALIDATION_FAILED")
     assert res.json()["error"]["details"][0]["field"] == "body.sender_business_id"
 
@@ -226,7 +285,12 @@ def test_missing_sender_is_422(api):
 def test_domain_invalid_request_is_422(api):
     res = api.call(
         "create",
-        body={"sender_business_id": SENDER, "receiver_business_id": SENDER, "source": "profile"},
+        body={
+            "sender_business_id": SENDER,
+            "receiver_business_id": SENDER,
+            "source": "profile",
+            "collaboration_types": ["other"],
+        },
     )
     assert_error(res, 422, "REQUEST_VALIDATION_FAILED")
     res = api.call(  # collab_post without post_id
@@ -235,6 +299,7 @@ def test_domain_invalid_request_is_422(api):
             "sender_business_id": SENDER,
             "receiver_business_id": RECEIVER,
             "source": "collab_post",
+            "collaboration_types": ["other"],
         },
     )
     assert_error(res, 422, "REQUEST_VALIDATION_FAILED")
@@ -250,7 +315,12 @@ def test_default_wiring_denies_create_without_leaking():
     try:
         res = TestClient(app).post(
             BASE,
-            json={"sender_business_id": 1, "receiver_business_id": 2, "source": "profile"},
+            json={
+                "sender_business_id": 1,
+                "receiver_business_id": 2,
+                "source": "profile",
+                "collaboration_types": ["other"],
+            },
             headers=HDR,
         )
     finally:
@@ -269,6 +339,62 @@ def test_implemented_routes_exist_in_contract():
     assert implemented == set(OPS.values())
     for method, path in implemented:
         assert method.lower() in SPEC["paths"][path]
+
+
+def test_missing_collaboration_types_is_422(api):
+    body = {"sender_business_id": SENDER, "receiver_business_id": RECEIVER, "source": "profile"}
+    res = api.call("create", body=body)
+    assert_error(res, 422, "REQUEST_VALIDATION_FAILED")
+    assert res.json()["error"]["details"][0]["field"] == "body.collaboration_types"
+
+
+def test_accept_body_is_optional_and_forbids_extra_fields(api):
+    rid = api.create()
+    res = api.as_owner(BOB).call("accept", rid, body={})
+    assert res.status_code == 200
+    validate_response("accept", res)
+    other = api.as_owner(ALICE).create()
+    assert other  # second pending after the first was accepted
+    res = api.as_owner(BOB).call("accept", other, body={"reason": "x"})
+    assert_error(res, 422, "REQUEST_VALIDATION_FAILED")
+
+
+def test_accept_project_ids_are_distinct_integers(api):
+    first = api.create()
+    api.as_owner(BOB).call("accept", first)
+    second = api.as_owner(ALICE).create()
+    res = api.as_owner(BOB).call("accept", second)
+    assert res.json()["data"]["project_id"] == 2
+
+
+def test_reject_never_returns_a_reason(api):
+    rid = api.create()
+    res = api.as_owner(BOB).call("reject", rid, body={"reason": "no"})
+    assert res.status_code == 200
+    assert set(res.json()["data"]) == {"request_id", "status", "responded_at"}
+
+
+class _BrokenRepo:
+    def __getattr__(self, name):
+        def boom(*a, **k):
+            raise RuntimeError("db down")
+
+        return boom
+
+
+@pytest.mark.parametrize("op", OPS)
+def test_unexpected_failure_is_500_envelope(api, op):
+    app.dependency_overrides[get_collab_repository] = lambda: _BrokenRepo()
+    body = {
+        "sender_business_id": SENDER,
+        "receiver_business_id": RECEIVER,
+        "source": "profile",
+        "collaboration_types": ["other"],
+    }
+    res = api.as_owner(ALICE if op in ("create", "cancel") else BOB).call(
+        op, 1, body if op == "create" else None
+    )
+    assert_error(res, 500, "INTERNAL_ERROR")
 
 
 def test_every_documented_error_status_is_produced():

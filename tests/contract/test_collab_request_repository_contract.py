@@ -7,7 +7,14 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.domain.collab_request import RequestSource, RequestStatus, accept, cancel, create_request
+from app.domain.collab_request import (
+    CollabType,
+    RequestSource,
+    RequestStatus,
+    accept,
+    cancel,
+    create_request,
+)
 from app.domain.repositories import AlreadyExists, NotFoundInRepository
 from app.infra.memory.collab_request_repository import InMemoryCollabRequestRepository
 
@@ -19,8 +26,9 @@ def repo(request):
     return request.param()
 
 
+# M1-04: reshaped to contract v0.3.0 / DB values (D-11)
 def req(id, sender=1, receiver=2, source=RequestSource.PROFILE, post_id=None):
-    return create_request(id, sender, receiver, source, post_id=post_id)
+    return create_request(id, sender, receiver, source, [CollabType.OTHER], post_id=post_id)
 
 
 def test_add_then_get(repo):
@@ -108,3 +116,25 @@ def test_get_pending_between_none_when_absent_or_other_pair(repo):
     assert repo.get_pending_between(1, 2) is None
     repo.add(req(1, 1, 3))
     assert repo.get_pending_between(1, 2) is None
+
+
+def test_find_project_id_for_accepted_request(repo):
+    r = req(1)
+    repo.add(r)
+    repo.update(accept(r, 2, datetime(2026, 1, 1, tzinfo=UTC)))
+    project_id = repo.find_project_id(1)
+    assert isinstance(project_id, int) and project_id >= 1
+
+
+def test_find_project_id_none_for_pending_or_unknown_request(repo):
+    repo.add(req(1))
+    assert repo.find_project_id(1) is None
+    assert repo.find_project_id(999) is None
+
+
+def test_each_accepted_request_gets_its_own_project(repo):
+    for i, receiver in ((1, 2), (2, 3)):
+        r = req(i, 1, receiver)
+        repo.add(r)
+        repo.update(accept(r, receiver, datetime(2026, 1, 1, tzinfo=UTC)))
+    assert repo.find_project_id(1) != repo.find_project_id(2)
