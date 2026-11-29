@@ -1,10 +1,10 @@
 """Repository interfaces for the domain layer. No infra, web or DB imports."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.domain.collab_request import (
     CollabRequest,
@@ -121,4 +121,75 @@ class RecommendationSnapshotRepository(Protocol):
 
     def latest(self, searcher_id: int) -> Snapshot | None:
         """The searcher's most recently saved list, or None."""
+        ...
+
+
+@dataclass(frozen=True)
+class NewIdea:
+    title: str
+    idea_text: str
+
+
+@dataclass(frozen=True)
+class Idea:
+    id: int
+    request_id: int
+    title: str
+    idea_text: str
+    is_selected: bool
+
+
+@dataclass(frozen=True)
+class NewPost:
+    title: str
+    marketing_copy: str
+    hashtags: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Post:
+    id: int
+    request_id: int
+    title: str
+    marketing_copy: str
+    hashtags: tuple[str, ...]
+
+
+class CollabContentRepository(Protocol):
+    def add_ideas(self, request_id: int, ideas: Sequence[NewIdea], ai_metadata: Mapping[str, Any] | None) -> list[Idea]:
+        """Store ideas in one bulk insert (existing ideas are kept); the store assigns ids."""
+        ...
+
+    def list_ideas(self, request_id: int) -> list[Idea]:
+        """The request's ideas ordered by created_at then id."""
+        ...
+
+    def select_idea(self, request_id: int, idea_id: int) -> Idea | None:
+        """None (and nothing changed) if idea_id is not an idea of request_id; else it becomes the only selected one."""
+        ...
+
+    def selected_idea(self, request_id: int) -> Idea | None: ...
+
+    def add_post(self, request_id: int, post: NewPost, ai_metadata: Mapping[str, Any] | None) -> Post: ...
+
+
+# BR-REQ-32: the project stage only moves up, in this order.
+STAGE_ORDER = ("planning", "idea_ready", "content_ready", "running", "completed")
+ADVANCE_TARGETS = ("idea_ready", "content_ready")
+
+
+@dataclass(frozen=True)
+class Project:
+    id: int
+    request_id: int
+    status: str
+    stage: str
+
+
+class CollabProjectRepository(Protocol):
+    def get_by_request(self, request_id: int) -> Project | None: ...
+
+    def advance_stage(self, request_id: int, target: str) -> Project | None:
+        """Raise the stage to target, never lower it. The current project if already at/above target;
+        None if no project. ValueError unless target is idea_ready or content_ready."""
         ...
