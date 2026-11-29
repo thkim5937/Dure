@@ -42,6 +42,14 @@ class ProviderRateLimited(Exception):
     """Provider 429 or billing/credit limit."""
 
 
+class ProviderRejected(Exception):
+    """Non-retryable provider 4xx (bad request, auth, permission)."""
+
+
+class ProviderBadOutput(Exception):
+    """Provider answered but the output is unparseable or incomplete."""
+
+
 class AILimitExceeded(Exception):
     def __init__(self, limit: int):
         super().__init__("AI daily limit exceeded")

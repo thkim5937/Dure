@@ -32,8 +32,7 @@ def test_world_owners_and_defaults():
     assert w.get_business_access(11) is None
 
 
-@pytest.mark.parametrize("name,value", [("AI_BACKEND", "anthropic")])
-def test_unimplemented_backend_fails_fast(monkeypatch, name, value):
-    monkeypatch.setattr(settings, name, value)
-    with pytest.raises(RuntimeError, match=f"{name}={value} is not implemented"), TestClient(app):
+def test_anthropic_backend_starts(monkeypatch):
+    monkeypatch.setattr(settings, "AI_BACKEND", "anthropic")
+    with TestClient(app):
         pass

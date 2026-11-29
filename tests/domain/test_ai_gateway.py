@@ -11,7 +11,9 @@ from app.domain.ai import (
     AIUnavailable,
     ContentDraft,
     IdeaDraft,
+    ProviderBadOutput,
     ProviderRateLimited,
+    ProviderRejected,
     ProviderTimeout,
     ProviderTransientError,
     ShopSummary,
@@ -232,3 +234,20 @@ def test_log_record_has_six_keys_and_no_text(caplog):
         assert secret not in r.getMessage() and secret not in str(r.__dict__)
     assert recs[0].outcome == "success" and recs[0].output_chars == len(f"reply {secret}")
     assert recs[1].outcome == "unavailable"
+
+
+def test_rejected_is_unavailable_after_one_attempt():
+    gw, c = make()
+    fn = scripted(c, ProviderRejected(), "never")
+    with pytest.raises(AIUnavailable):
+        call(gw, fn)
+    assert len(fn.timeouts) == 1
+
+
+def test_bad_output_is_invalid_output_after_one_attempt():
+    gw, c = make()
+    fn = scripted(c, ProviderBadOutput(), "never")
+    with pytest.raises(AIOutputInvalid) as e:
+        call(gw, fn)
+    assert (e.value.op_name, e.value.cause_type) == ("op", "ProviderBadOutput")
+    assert len(fn.timeouts) == 1

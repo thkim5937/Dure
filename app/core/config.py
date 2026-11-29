@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     LLM_DAILY_CALL_LIMIT: int = 20  # TRD 8.1: demo daily AI limit is 20
     SUPABASE_URL: str | None = None
     SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
+    LLM_WORKSPACE_ID: str | None = None  # optional; sent only when the key is not workspace-scoped
     AI_MODEL: str = "claude-haiku-5-5"
     REPO_BACKEND: Literal["memory", "supabase"] = "memory"
     AI_BACKEND: Literal["fake", "anthropic"] = "fake"
@@ -35,7 +36,7 @@ class Settings(BaseSettings):
 
     def ensure_backends_implemented(self) -> None:
         """Fail fast at startup for backends that are selected but not built yet."""
-        if self.AI_BACKEND != "fake":
+        if self.AI_BACKEND not in ("fake", "anthropic"):
             raise RuntimeError(f"AI_BACKEND={self.AI_BACKEND} is not implemented yet; use fake.")
 
     @property

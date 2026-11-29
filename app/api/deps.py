@@ -25,6 +25,7 @@ from app.domain.repositories import (
     CollabRequestRepository,
     RecommendationSnapshotRepository,
 )
+from app.infra.anthropic_ai import AnthropicAIProvider
 from app.infra.auth.not_configured import NotConfiguredAuthenticator
 from app.infra.auth.supabase_authenticator import SupabaseAuthenticator
 from app.infra.auth.supabase_jwt import JwksKeyProvider, SupabaseJwtVerifier
@@ -205,8 +206,18 @@ def get_ai_gateway() -> AIGateway:
     return AIGateway(DailyCallLimiter(settings.LLM_DAILY_CALL_LIMIT, utc_now), time.monotonic)
 
 
+@lru_cache
+def _anthropic_provider(api_key: str, model: str, workspace_id: str | None) -> AnthropicAIProvider:
+    # One httpx.Client (connection pool) per process; building it makes no network call.
+    return AnthropicAIProvider(SecretStr(api_key), model, workspace_id)
+
+
 def get_ai_provider() -> AIProvider:
-    return FakeAIProvider()  # AI_BACKEND=fake is the only implemented backend (checked at startup)
+    if settings.AI_BACKEND == "anthropic":
+        # Settings validation guarantees LLM_API_KEY in anthropic mode.
+        key = settings.LLM_API_KEY.get_secret_value()
+        return _anthropic_provider(key, settings.AI_MODEL, settings.LLM_WORKSPACE_ID)
+    return FakeAIProvider()
 
 
 def collab_participant(

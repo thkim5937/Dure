@@ -116,9 +116,9 @@ def test_supabase_mode_without_keys_still_fails_fast(monkeypatch):
         Settings(_env_file=None, REPO_BACKEND="supabase", SUPABASE_URL=URL)
 
 
-def test_anthropic_still_rejected_in_supabase_mode(supabase, monkeypatch):
+def test_anthropic_starts_in_supabase_mode(supabase, monkeypatch):
     monkeypatch.setattr(settings, "AI_BACKEND", "anthropic")
-    with pytest.raises(RuntimeError, match="AI_BACKEND=anthropic is not implemented"), TestClient(app):
+    with TestClient(app):
         pass
 
 
@@ -170,3 +170,27 @@ def test_guard_outcomes_supabase_mode_via_rest_adapter(supabase, authed, monkeyp
     monkeypatch.setattr(deps, "get_supabase_client", lambda: client)
     assert _outcomes(authed) == [200, 403, 404]
     assert seen == ["eq.1", "eq.2", "eq.99"]  # the REST ownership adapter served the guard
+
+
+def test_anthropic_backend_selects_anthropic_provider(monkeypatch):
+    from app.infra.anthropic_ai import AnthropicAIProvider
+
+    deps._anthropic_provider.cache_clear()
+    monkeypatch.setattr(settings, "AI_BACKEND", "anthropic")
+    monkeypatch.setattr(settings, "LLM_API_KEY", SecretStr("dummy-key"))
+    p = deps.get_ai_provider()
+    assert type(p) is AnthropicAIProvider and deps.get_ai_provider() is p
+    settings.ensure_backends_implemented()
+    deps._anthropic_provider.cache_clear()
+
+
+def test_fake_backend_selects_fake_provider():
+    from app.infra.fake_ai import FakeAIProvider
+
+    assert type(deps.get_ai_provider()) is FakeAIProvider
+
+
+def test_anthropic_without_key_still_fails_fast(monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    with pytest.raises(ValidationError, match="LLM_API_KEY"):
+        Settings(_env_file=None, AI_BACKEND="anthropic")

@@ -13,7 +13,9 @@ from app.domain.ai import (
     AIUnavailable,
     ContentDraft,
     IdeaDraft,
+    ProviderBadOutput,
     ProviderRateLimited,
+    ProviderRejected,
     ProviderTimeout,
     ProviderTransientError,
 )
@@ -79,8 +81,10 @@ class AIGateway:
                 try:
                     result = fn(timeout_s)
                     break
-                except ProviderRateLimited:
+                except (ProviderRateLimited, ProviderRejected):
                     raise AIUnavailable from None
+                except ProviderBadOutput:
+                    raise AIOutputInvalid(op_name, "ProviderBadOutput") from None
                 except (ProviderTimeout, ProviderTransientError) as e:
                     remaining = TOTAL_BUDGET_S - (self._monotonic() - start)
                     if remaining < 0:
