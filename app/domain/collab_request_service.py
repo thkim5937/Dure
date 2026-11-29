@@ -91,35 +91,18 @@ class CollabRequestService:
         return self.accept_with_project(owner_id, request_id)[0]
 
     def accept_with_project(self, owner_id: str, request_id: int) -> tuple[CollabRequest, int]:
-        """Accept a pending request; returns it with its project id (made by the DB trigger).
-
-        service_role bypasses the DB guard trigger, so the pending-only check is the
-        conditional `transition` below: a double or racing accept succeeds only once.
-        """
-        request = self._load(request_id)
-        self._require_owner(owner_id, request.receiver_business_id)
-        receiver = self._access.get_business_access(request.receiver_business_id)
-        if receiver is None or receiver.verification_status != VERIFIED:
-            raise AppError(ErrorCode.BUSINESS_NOT_VERIFIED, "Business is not verified.")
-        updated = self._repo.transition(
-            request_id, RequestStatus.PENDING, RequestStatus.ACCEPTED, responded_at=self._clock()
-        )
-        if updated is None:
-            self._load(request_id)  # vanished meanwhile -> 404
-            raise InvalidStateTransition("Request is no longer pending")
+        """Accept a pending request; returns it with its project id (made by the DB trigger)."""
+        updated = self._respond(owner_id, request_id, "receiver_business_id", RequestStatus.ACCEPTED)
         project_id = self._repo.find_project_id(request_id)
         if project_id is None:
             raise AppError(ErrorCode.INTERNAL_ERROR, "Internal server error.")
         return updated, project_id
 
     def reject(self, owner_id: str, request_id: int) -> CollabRequest:
-        return self._respond(owner_id, request_id, cr.reject)
+        return self._respond(owner_id, request_id, "receiver_business_id", RequestStatus.REJECTED)
 
     def cancel(self, owner_id: str, request_id: int) -> CollabRequest:
-        request = self._load(request_id)
-        self._require_owner(owner_id, request.sender_business_id)
-        # contract v0.3.0 E-16 returns responded_at, so cancel keeps the transition time
-        return self._save(cr.cancel(request, request.sender_business_id, self._clock()))
+        return self._respond(owner_id, request_id, "sender_business_id", RequestStatus.CANCELLED)
 
     def find_project_id(self, request_id: int) -> int | None:
         return self._repo.find_project_id(request_id)
@@ -151,10 +134,27 @@ class CollabRequestService:
         if pair is not None and pair.project_status == "in_progress":
             raise DuplicatePendingRequest("An in-progress collaboration already exists between these businesses")
 
-    def _respond(self, owner_id: str, request_id: int, action) -> CollabRequest:
+    def _respond(
+        self, owner_id: str, request_id: int, actor_side: str, target: RequestStatus
+    ) -> CollabRequest:
+        """D-73 guard order, then the conditional transition.
+
+        service_role bypasses the DB guard trigger, so the pending-only check is the
+        conditional `transition`: a double or racing response succeeds only once.
+        """
         request = self._load(request_id)
-        self._require_owner(owner_id, request.receiver_business_id)
-        return self._save(action(request, request.receiver_business_id, self._clock()))
+        business_id = getattr(request, actor_side)
+        self._require_owner(owner_id, business_id)
+        access = self._access.get_business_access(business_id)
+        if access is None or access.verification_status != VERIFIED:
+            raise AppError(ErrorCode.BUSINESS_NOT_VERIFIED, "Business is not verified.")
+        updated = self._repo.transition(
+            request_id, RequestStatus.PENDING, target, responded_at=self._clock()
+        )
+        if updated is None:
+            self._load(request_id)  # vanished meanwhile -> 404
+            raise InvalidStateTransition("Request is no longer pending")
+        return updated
 
     def _load(self, request_id: int) -> CollabRequest:
         request = self._repo.get(request_id)
@@ -165,7 +165,3 @@ class CollabRequestService:
     def _require_owner(self, owner_id: str, business_id: int) -> None:
         if not self._ownership.owns(owner_id, business_id):
             raise Forbidden("You do not own the business for this action")
-
-    def _save(self, request: CollabRequest) -> CollabRequest:
-        self._repo.update(request)
-        return request
