@@ -8,6 +8,7 @@ from pydantic import SecretStr, ValidationError
 
 from app.api import deps
 from app.core.config import Settings, settings
+from app.domain.recommendation_v12 import PairHistory
 from app.infra.auth.supabase_authenticator import SupabaseAuthenticator
 from app.infra.auth.supabase_jwt import SupabaseJwtVerifier
 from app.infra.memory.business_access import InMemoryBusinessAccess  # noqa: F401  (import check)
@@ -82,7 +83,9 @@ def test_memory_candidate_reader_serves_demo_world():
     r = InMemoryCandidateReader(DemoWorld())
     assert r.load_profile(11) is None and r.load_profile(1).id == 1
     cands, history = r.load_candidates(1)
-    assert [c.id for c in cands] == list(range(2, 11)) and history == {}
+    assert [c.id for c in cands] == list(range(2, 11))
+    # M4-01: memory world now carries the SEED_demo pair history (shop 3 in progress); previously empty in M3-07.
+    assert history == {3: PairHistory(("accepted",), "in_progress")}
 
 
 def test_supabase_mode_providers_share_one_client(supabase, monkeypatch):

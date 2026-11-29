@@ -2,10 +2,34 @@
 
 import uuid
 
+from app.domain.recommendation_v12 import PairHistory, ShopProfile
 from app.domain.repositories import BusinessAccess
 
-CATEGORIES = ("bakery", "cafe", "florist", "bookstore", "gym", "salon", "restaurant", "studio", "gallery", "market")
-DISTRICTS = ("달빛골목", "해돋이길", "별빛거리", "오솔길")
+# Mirrors SEED_demo in tests/domain/fixtures/recommendation_v1_2_answer_sheet.yaml (ids 1-10).
+# All verified, no photos, no open posts.
+_W = "weekend_"
+
+
+def _shop(i, name, cat, cust, mood, hot, district, collab) -> tuple[int, str, ShopProfile]:
+    return i, name, ShopProfile(
+        i, cat, frozenset(cust), frozenset(mood), None, frozenset(hot), district, frozenset(collab), False
+    )
+
+
+_SHOPS = (
+    _shop(1, "온기 베이커리", "bakery", ("20s", "30s", "couples"), ("warm", "cozy"), (_W + "morning", _W + "afternoon"), "성수동", ("joint_product", "pop_up")),
+    _shop(2, "들꽃 플라워", "flower", ("20s", "couples"), ("warm", "minimal"), (_W + "afternoon",), "성수동", ("joint_product",)),
+    _shop(3, "모퉁이 카페", "cafe", ("20s", "30s"), ("cozy",), (_W + "morning", _W + "afternoon"), "성수동", ("pop_up",)),
+    _shop(4, "결 공방", "pottery", ("couples", "families"), ("warm", "artistic"), (_W + "afternoon", _W + "evening"), "성수동", ("joint_event",)),
+    _shop(5, "오후 갤러리", "gallery", ("20s", "students"), ("cozy", "quiet"), ("weekday_evening",), "망원동", ()),
+    _shop(6, "소요 카페", "cafe", ("20s", "30s"), ("trendy",), (_W + "afternoon", _W + "evening"), "망원동", ("pop_up", "mutual_promotion")),
+    _shop(7, "밀물 베이커리", "bakery", ("30s", "office_workers"), ("lively",), (_W + "evening", "weekday_evening"), "망원동", ("joint_event",)),
+    _shop(8, "바람 꽃방", "flower", ("30s", "office_workers"), ("minimal",), ("weekday_morning", "weekday_evening"), "망원동", ("mutual_promotion",)),
+    _shop(9, "한올 공방", "pottery", ("families", "40s_plus"), ("casual",), ("weekday_afternoon",), "성수동", ("joint_product", "joint_event")),
+    _shop(10, "틈 갤러리", "gallery", ("couples", "tourists"), ("quiet", "artistic"), (_W + "afternoon",), "성수동", ("pop_up",)),
+)
+# Fixture: shop 3 has an accepted request from shop 1 and an in-progress project.
+DEMO_PAIR_HISTORY = {3: PairHistory(("accepted",), "in_progress")}
 
 
 def _fixed_uuid(i: int) -> str:
@@ -39,9 +63,10 @@ class DemoWorld:
 
     def __init__(self, owners: dict[int, str] | None = None) -> None:
         owners = owners or {}
-        self.names = {i: f"가게 {i}" for i in range(1, 11)}
-        self.categories = {i: CATEGORIES[i - 1] for i in range(1, 11)}
-        self.districts = {i: DISTRICTS[i % len(DISTRICTS)] for i in range(1, 11)}
+        self.profiles = {i: p for i, _, p in _SHOPS}
+        self.names = {i: n for i, n, _ in _SHOPS}
+        self.categories = {i: p.category for i, p in self.profiles.items()}
+        self.districts = {i: p.district for i, p in self.profiles.items()}
         self._owner = {i: owners.get(i, _fixed_uuid(i)) for i in range(1, 11)}
 
     @property
