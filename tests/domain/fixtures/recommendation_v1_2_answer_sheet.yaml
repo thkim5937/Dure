@@ -1,0 +1,86 @@
+# Independent answer sheet for recommendation rules v1.2 (D-68, D-88).
+# Hand-computed by Claude, reviewed by Taehyun BEFORE any v1.2 implementation code.
+# RULE: never edit this file to match code output. If code and sheet disagree, find the cause.
+# The sheet changes only when a hand-calculation error in the sheet itself is confirmed by
+# Taehyun, and the reason is recorded in the commit message.
+# Formula: mean = 0.18*(s_cat+s_cust+s_mood+s_hot+s_loc) + 0.10*s_collab
+#          base4 = round_half_up(mean, 4); score4 = round_half_up(min(1.0, mean + 0.1*open_post), 4)
+# Sort key: (deprioritized, -score4, -round4(s_cust), id). Top 3 shown.
+# Assumptions (Taehyun-reviewed): no-photo mood = tag match mean * 0.8; reason_codes ordered by
+# round4(component) desc, ties in table order category_fit, customer_overlap, mood_similar,
+# hot_time_overlap, same_district; s_collab = 0.5 if either side empty; missing_fields uses field name.
+version: sheet-v1.2-1
+constants: {w_five: 0.18, w_collab: 0.10, collab_neutral: 0.5, open_post_bonus: 0.1, score_cap: 1.0, no_photo_factor: 0.8, compat_neutral: 0.5, list_size: 3}
+worlds:
+  V1:
+    searcher: {id: 100, category: bakery, target_customers: [20s, 30s, couples], mood_tags: [warm, cozy], hot_times: [weekend_morning, weekend_afternoon], district: "연남동", collab_types: [joint_product, pop_up]}
+    candidates:
+      - {id: 100, note: self, category: bakery, target_customers: [20s, 30s, couples], mood_tags: [warm, cozy], photo_mood: null, hot_times: [weekend_morning, weekend_afternoon], district: "연남동", collab_types: [joint_product, pop_up], open_post: false, requests: [], project: null,
+         expected: {excluded: self}}
+      - {id: 101, category: flower, target_customers: [20s, couples], mood_tags: [warm, cozy, minimal], photo_mood: null, hot_times: [weekend_morning, weekend_afternoon], district: "연남동", collab_types: [joint_product, pop_up], open_post: false, requests: [], project: null,
+         expected: {s_cat: 0.8, s_cust: 0.6667, s_mood: 0.8, s_hot: 1.0, s_loc: 1.0, s_collab: 1.0, base4: 0.868, score4: 0.868, deprioritized: false, past_collaboration: false, label: good,
+                    reason_codes: [hot_time_overlap, same_district, category_fit, mood_similar, customer_overlap]}}
+      - {id: 102, category: pottery, target_customers: [30s, families], mood_tags: [warm, artistic], photo_mood: null, hot_times: [weekend_afternoon, weekend_evening], district: "망원동", collab_types: [pop_up, joint_event], open_post: false, requests: [{status: cancelled, sender: 100}], project: null,
+         expected: {s_cat: 0.6, s_cust: 0.25, s_mood: 0.4, s_hot: 0.6667, s_loc: 0.0, s_collab: 0.3333, base4: 0.3783, score4: 0.3783, deprioritized: false, past_collaboration: false, label: okay,
+                    reason_codes: [hot_time_overlap, category_fit]}}
+      - {id: 103, category: gallery, target_customers: [teens, students], mood_tags: [quiet], photo_mood: {warm: 0.7, cozy: 0.6}, hot_times: [weekend_afternoon, weekend_evening], district: "망원동", collab_types: [pop_up, joint_event], open_post: false, requests: [], project: null,
+         expected: {s_cat: 0.6, s_cust: 0.0, s_mood: 0.65, s_hot: 0.6667, s_loc: 0.0, s_collab: 0.3333, base4: 0.3783, score4: 0.3783, deprioritized: false, past_collaboration: false, label: okay,
+                    reason_codes: [hot_time_overlap, mood_similar, category_fit]}}
+      - {id: 104, category: cafe, target_customers: [20s, 30s, couples], mood_tags: [warm], photo_mood: null, hot_times: [weekend_morning], district: "연남동", collab_types: [], open_post: false, requests: [{status: rejected, sender: 100}], project: null,
+         expected: {s_cat: 0.7, s_cust: 1.0, s_mood: 0.4, s_hot: 0.75, s_loc: 1.0, s_collab: 0.5, base4: 0.743, score4: 0.743, deprioritized: true, past_collaboration: false, label: okay,
+                    reason_codes: [customer_overlap, same_district, hot_time_overlap, category_fit]}}
+      - {id: 105, category: fitness, target_customers: [office_workers], mood_tags: [lively], photo_mood: null, hot_times: [weekday_evening], district: "망원동", collab_types: [mutual_promotion], open_post: false, requests: [], project: null,
+         expected: {s_cat: 0.3, s_cust: 0.0, s_mood: 0.0, s_hot: 0.0, s_loc: 0.0, s_collab: 0.0, base4: 0.054, score4: 0.054, deprioritized: false, past_collaboration: false, label: bad,
+                    reason_codes: [general_fit]}}
+      - {id: 106, category: bakery, target_customers: [20s], mood_tags: [cozy, warm], photo_mood: null, hot_times: [weekday_morning], district: "망원동", collab_types: [joint_product], open_post: true, requests: [], project: null,
+         expected: {s_cat: 0.5, s_cust: 0.3333, s_mood: 0.8, s_hot: 0.0, s_loc: 0.0, s_collab: 0.5, base4: 0.344, score4: 0.444, deprioritized: false, past_collaboration: false, label: okay,
+                    reason_codes: [mood_similar]}}
+      - {id: 107, category: cafe, target_customers: [20s, couples], mood_tags: [warm, cozy], photo_mood: null, hot_times: [weekend_morning, weekend_afternoon], district: "연남동", collab_types: [joint_product, pop_up], open_post: false, requests: [{status: pending, sender: 100}], project: null,
+         expected: {excluded: pending}}
+      - {id: 108, category: gallery, target_customers: [20s, couples], mood_tags: [warm, cozy], photo_mood: null, hot_times: [weekend_morning, weekend_afternoon], district: "연남동", collab_types: [joint_product, pop_up], open_post: false, requests: [{status: pending, sender: 108}], project: null,
+         expected: {excluded: pending}}
+      - {id: 109, category: bookstore, target_customers: [20s, 30s, couples], mood_tags: [warm, cozy], photo_mood: null, hot_times: [weekend_morning, weekend_afternoon], district: "연남동", collab_types: [joint_product, pop_up], open_post: false, requests: [{status: accepted, sender: 109}], project: completed,
+         expected: {s_cat: 0.6, s_cust: 1.0, s_mood: 0.8, s_hot: 1.0, s_loc: 1.0, s_collab: 1.0, base4: 0.892, score4: 0.892, deprioritized: true, past_collaboration: true, label: okay,
+                    reason_codes: [customer_overlap, hot_time_overlap, same_district, mood_similar, category_fit]}}
+      - {id: 110, category: flower, target_customers: [20s, couples], mood_tags: [warm, cozy], photo_mood: null, hot_times: [weekend_morning, weekend_afternoon], district: "연남동", collab_types: [joint_product, pop_up], open_post: false, requests: [{status: accepted, sender: 100}], project: in_progress,
+         expected: {excluded: project_in_progress}}
+      - {id: 111, category: flower, target_customers: [20s, couples], mood_tags: [warm, cozy], photo_mood: null, hot_times: [], district: "연남동", collab_types: [joint_product, pop_up], open_post: false, requests: [], project: null,
+         expected: {excluded: ineligible}}
+    expected_full_order: [101, 106, 102, 103, 105, 109, 104]
+    expected_top3: [101, 106, 102]
+  V2_cap:
+    searcher: same_as_V1
+    candidates:
+      - {id: 201, category: flower, target_customers: [20s, 30s, couples], mood_tags: [warm], photo_mood: {warm: 1.0, cozy: 1.0}, hot_times: [weekend_morning, weekend_afternoon], district: "연남동", collab_types: [joint_product, pop_up], open_post: true, requests: [], project: null,
+         expected: {s_cat: 0.8, s_cust: 1.0, s_mood: 1.0, s_hot: 1.0, s_loc: 1.0, s_collab: 1.0, base4: 0.964, score4: 1.0, deprioritized: false, past_collaboration: false,
+                    reason_codes: [customer_overlap, mood_similar, hot_time_overlap, same_district, category_fit]}}
+    expected_top3: [201]
+  V3_under_three: {searcher: same_as_V1, candidates_from_V1: [101, 105], expected_top3: [101, 105]}
+  V4_none_eligible: {searcher: same_as_V1, candidates_from_V1: [107, 111], expected_top3: [], expected_empty_reason: no_eligible_candidates}
+  V5_searcher_incomplete: {searcher: same_as_V1_but_hot_times_empty, candidates_from_V1: [101], expected_top3: [], expected_empty_reason: profile_incomplete, expected_missing_fields: [hot_times]}
+  V6_full_tie: {searcher: same_as_V1, candidates: copies_of_V1_105_with_ids_in_input_order, input_ids: [302, 301], expected_top3: [301, 302]}
+  SEED_demo:
+    searcher: {id: 1, name: "온기 베이커리", category: bakery, target_customers: [20s, 30s, couples], mood_tags: [warm, cozy], hot_times: [weekend_morning, weekend_afternoon], district: "성수동", collab_types: [joint_product, pop_up]}
+    candidates:
+      - {id: 2, name: "들꽃 플라워", role: receiver, category: flower, target_customers: [20s, couples], mood_tags: [warm, minimal], hot_times: [weekend_afternoon], district: "성수동", collab_types: [joint_product], expected: {score4: 0.701, reason_codes: [same_district, category_fit, hot_time_overlap, customer_overlap]}}
+      - {id: 3, name: "모퉁이 카페", role: seeded_collab_partner, category: cafe, target_customers: [20s, 30s], mood_tags: [cozy], hot_times: [weekend_morning, weekend_afternoon], district: "성수동", collab_types: [pop_up], requests: [{status: accepted, sender: 1}], project: in_progress, expected: {excluded: project_in_progress, score4_if_not_excluded: 0.728}}
+      - {id: 4, name: "결 공방", category: pottery, target_customers: [couples, families], mood_tags: [warm, artistic], hot_times: [weekend_afternoon, weekend_evening], district: "성수동", collab_types: [joint_event], expected: {score4: 0.525, reason_codes: [same_district, hot_time_overlap, category_fit]}}
+      - {id: 5, name: "오후 갤러리", category: gallery, target_customers: [20s, students], mood_tags: [cozy, quiet], hot_times: [weekday_evening], district: "망원동", collab_types: [], expected: {score4: 0.275}}
+      - {id: 6, name: "소요 카페", category: cafe, target_customers: [20s, 30s], mood_tags: [trendy], hot_times: [weekend_afternoon, weekend_evening], district: "망원동", collab_types: [pop_up, mutual_promotion], expected: {score4: 0.3993}}
+      - {id: 7, name: "밀물 베이커리", category: bakery, target_customers: [30s, office_workers], mood_tags: [lively], hot_times: [weekend_evening, weekday_evening], district: "망원동", collab_types: [joint_event], expected: {score4: 0.18}}
+      - {id: 8, name: "바람 꽃방", category: flower, target_customers: [30s, office_workers], mood_tags: [minimal], hot_times: [weekday_morning, weekday_evening], district: "망원동", collab_types: [mutual_promotion], expected: {score4: 0.189}}
+      - {id: 9, name: "한올 공방", category: pottery, target_customers: [families, 40s_plus], mood_tags: [casual], hot_times: [weekday_afternoon], district: "성수동", collab_types: [joint_product, joint_event], expected: {score4: 0.3213}}
+      - {id: 10, name: "틈 갤러리", category: gallery, target_customers: [couples, tourists], mood_tags: [quiet, artistic], hot_times: [weekend_afternoon], district: "성수동", collab_types: [pop_up], expected: {score4: 0.518, reason_codes: [same_district, hot_time_overlap, category_fit]}}
+    notes: "all verified, no photos (mood x0.8), no open posts (assumption), all requests/projects other than id 3 are empty"
+    expected_full_order: [2, 4, 10, 6, 9, 5, 8, 7]
+    expected_top3: [2, 4, 10]
+components:
+  C1_round_half_up: [{input: 0.30666666666666664, expected: 0.3067}, {input: 0.3066666666666667, expected: 0.3067}]
+  C2_mood_photo_vs_no_photo: {chips: [warm, cozy], no_photo_tags: [warm, cozy], expected_no_photo: 0.8, photo_mood: {warm: 1.0, cozy: 1.0}, expected_photo: 1.0, total_score_diff: 0.036}
+  C3_hot_times: {a: [weekend_morning, weekend_afternoon], cases: [{b: [weekend_morning], expected: 0.75}, {b: [weekend_evening, weekday_morning], expected: 0.25}, {b: [weekday_evening], expected: 0.0}]}
+  C4_cust_boundary: {a: [20s, 30s, couples], b: [20s, 30s, families], expected: 0.5, reason: customer_overlap}
+  C5_hot_boundary: {a: [weekend_morning], b: [weekend_afternoon], expected: 0.5, reason: hot_time_overlap}
+  C6_cat: [{pair: [bakery, pottery], expected: 0.6, reason: category_fit}, {pair: [bakery, restaurant], expected: 0.5, reason: null}, {pair: [bakery, bakery], expected: 0.5, reason: null}]
+  C7_loc: [{a: "연남 동", b: "연남동", expected: 1.0}, {a: "연남동", b: "망원동", expected: 0.0}]
+  C8_collab: [{a: [], b: [pop_up], expected: 0.5}, {a: [], b: [], expected: 0.5}, {a: [joint_product], b: [joint_event], expected: 0.0}]
+  C9_mood_boundary: {chips: [warm, cozy], photo_mood: {warm: 0.6, cozy: 0.4}, expected: 0.5, reason: mood_similar}
