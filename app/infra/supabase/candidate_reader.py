@@ -9,9 +9,11 @@ has_photo can be wired into photo_mood later.
 """
 
 from collections import defaultdict
+from collections.abc import Sequence
 from typing import Any
 
 from app.domain.recommendation_v12 import PairHistory, ShopProfile
+from app.domain.repositories import BusinessCard
 from app.infra.supabase_rest import SupabaseRestClient
 
 PROFILE_COLUMNS = "id,category,target_customers,mood_tags,hot_times,district"
@@ -107,3 +109,18 @@ class SupabaseCandidateReader:
             if i in statuses
         }
         return candidates, history
+
+    def load_cards(self, business_ids: Sequence[int]) -> dict[int, BusinessCard]:
+        ids = list(business_ids)
+        if not ids:
+            return {}
+        c = self._client
+        names = c.select("business_profiles", {"select": "id,business_name", "id": _ids(ids)})
+        photos = c.select(
+            "business_photos",
+            {"select": "business_id,image_url", "business_id": _ids(ids), "order": "id"},
+        )
+        first: dict[int, str] = {}
+        for p in photos:
+            first.setdefault(p["business_id"], p["image_url"])
+        return {r["id"]: BusinessCard(r["business_name"], first.get(r["id"])) for r in names}

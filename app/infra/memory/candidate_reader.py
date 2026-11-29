@@ -1,4 +1,7 @@
+from collections.abc import Sequence
+
 from app.domain.recommendation_v12 import PairHistory, ShopProfile
+from app.domain.repositories import BusinessCard
 from app.infra.memory.demo_world import DEMO_PAIR_HISTORY, DemoWorld
 
 
@@ -15,3 +18,6 @@ class InMemoryCandidateReader:
         # ponytail: history is the fixture's seed pair (searcher 1 / shop 3) only.
         cands = [self._world.profiles[i] for i in self._world.ids if i != searcher_id]
         return cands, dict(DEMO_PAIR_HISTORY) if searcher_id == 1 else {}
+
+    def load_cards(self, business_ids: Sequence[int]) -> dict[int, BusinessCard]:
+        return {i: BusinessCard(self._world.names[i], None) for i in business_ids if i in self._world.names}

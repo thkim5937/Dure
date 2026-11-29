@@ -161,6 +161,8 @@ def test_guard_outcomes_supabase_mode_via_rest_adapter(supabase, authed, monkeyp
     seen = []
 
     def handler(request):
+        if not request.url.path.endswith("/business_profiles"):
+            return httpx.Response(200, json=[])  # E-11 also reads the snapshot (no list yet)
         seen.append(request.url.params["id"])
         return _rest_handler(request)
 

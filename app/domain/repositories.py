@@ -92,6 +92,16 @@ class CandidateReader(Protocol):
         """Verified businesses other than the searcher, plus history for those with any."""
         ...
 
+    def load_cards(self, business_ids: Sequence[int]) -> dict[int, "BusinessCard"]:
+        """Display info for the given businesses; unknown ids are absent."""
+        ...
+
+
+@dataclass(frozen=True)
+class BusinessCard:
+    name: str
+    photo_url: str | None
+
 
 @dataclass(frozen=True)
 class SnapshotEntry:
