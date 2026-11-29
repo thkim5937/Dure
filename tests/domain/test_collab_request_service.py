@@ -12,7 +12,7 @@ from app.domain.collab_request import (
     RequestStatus,
 )
 from app.domain.collab_request_service import CollabRequestService
-from app.domain.repositories import NotFoundInRepository
+from app.domain.repositories import VERIFIED, BusinessAccess, NotFoundInRepository
 from app.infra.memory.business_ownership import InMemoryBusinessOwnership
 from app.infra.memory.collab_request_repository import InMemoryCollabRequestRepository
 
@@ -26,9 +26,26 @@ def repo():
     return InMemoryCollabRequestRepository()
 
 
+class AllVerified:
+    def get_business_access(self, business_id):
+        return BusinessAccess("any", VERIFIED)
+
+
+class NoSnapshots:
+    def latest(self, searcher_id):
+        return None
+
+
+class NoHistory:
+    def load_candidates(self, searcher_id):
+        return [], {}
+
+
 @pytest.fixture
 def svc(repo):
-    return CollabRequestService(repo, InMemoryBusinessOwnership(OWNED), clock=lambda: NOW)
+    return CollabRequestService(
+        repo, InMemoryBusinessOwnership(OWNED), AllVerified(), NoSnapshots(), NoHistory(), clock=lambda: NOW
+    )
 
 
 # M1-04: reshaped to contract v0.3.0 / DB values (D-11)

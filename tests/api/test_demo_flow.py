@@ -4,6 +4,7 @@ from jsonschema import Draft202012Validator
 
 from app.api.deps import (
     get_authenticator,
+    get_candidate_reader,
     get_clock,
     get_collab_repository,
     get_content_store,
@@ -16,7 +17,7 @@ from app.infra.memory.content_store import InMemoryContentStore
 from app.infra.memory.demo_world import DemoWorld
 from app.infra.memory.recommendation_store import InMemoryRecommendationStore
 from app.main import app
-from tests.api.test_collab_request_routes import NOW
+from tests.api.test_collab_request_routes import NOW, NoHistoryCandidates
 from tools.mock_server import SPEC
 
 ALICE = "11111111-1111-4111-8111-111111111111"  # owns business 1 (sender)
@@ -80,6 +81,7 @@ def api():
     app.dependency_overrides[get_content_store] = lambda: content
     app.dependency_overrides[get_recommendation_store] = lambda: recs
     app.dependency_overrides[get_clock] = lambda: lambda: NOW
+    app.dependency_overrides[get_candidate_reader] = lambda: NoHistoryCandidates()
     yield Api()
     app.dependency_overrides.clear()
 

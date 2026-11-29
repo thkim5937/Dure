@@ -13,6 +13,7 @@ from app.domain.auth import AuthenticatedOwner, AuthenticationFailed, Authentica
 from app.domain.collab_request import CollabRequest
 from app.domain.collab_request_service import Clock, CollabRequestService, utc_now
 from app.domain.repositories import (
+    VERIFIED,
     BusinessAccess,
     BusinessAccessReader,
     BusinessOwnership,
@@ -123,7 +124,7 @@ def require_verified_business(
         raise AppError(ErrorCode.NOT_FOUND, "Business not found.")
     if access.owner_id != user.owner_id:
         raise AppError(ErrorCode.AUTH_FORBIDDEN, "Not the owner of this business.")
-    if access.verification_status != "verified":
+    if access.verification_status != VERIFIED:
         raise AppError(ErrorCode.BUSINESS_NOT_VERIFIED, "Business is not verified.")
     return access
 
@@ -227,5 +228,8 @@ def get_collab_service(
     repo: Annotated[CollabRequestRepository, Depends(get_collab_repository)],
     ownership: Annotated[BusinessOwnership, Depends(get_business_ownership)],
     clock: Annotated[Clock, Depends(get_clock)],
+    access: Annotated[BusinessAccessReader, Depends(get_business_access_reader)],
+    snapshots: Annotated[RecommendationSnapshotRepository, Depends(get_snapshot_repository)],
+    candidates: Annotated[CandidateReader, Depends(get_candidate_reader)],
 ) -> CollabRequestService:
-    return CollabRequestService(repo, ownership, clock)
+    return CollabRequestService(repo, ownership, access, snapshots, candidates, clock)

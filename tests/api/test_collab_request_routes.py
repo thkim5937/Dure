@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,12 +8,17 @@ from jsonschema import Draft202012Validator
 from app.api.deps import (
     get_authenticator,
     get_business_ownership,
+    get_candidate_reader,
     get_clock,
     get_collab_repository,
+    get_snapshot_repository,
 )
 from app.domain.auth import AuthenticatedOwner, AuthenticationFailed
+from app.domain.repositories import Snapshot, SnapshotEntry
 from app.infra.memory.business_ownership import InMemoryBusinessOwnership
+from app.infra.memory.candidate_reader import InMemoryCandidateReader
 from app.infra.memory.collab_request_repository import InMemoryCollabRequestRepository
+from app.infra.memory.demo_world import DemoWorld
 from app.main import app
 from tools.mock_server import SPEC
 
@@ -27,8 +33,25 @@ OPS = {
     "reject": ("POST", BASE + "/{id}/reject"),
     "cancel": ("POST", BASE + "/{id}/cancel"),
 }
-# documented in the contract but impossible to produce: create has no business lookup (404)
-UNPRODUCIBLE = {("create", "404")}
+UNPRODUCIBLE: set[tuple[str, str]] = set()
+
+
+class NoHistoryCandidates(InMemoryCandidateReader):
+    """Demo-world CandidateReader without pair history (the world marks 1<->3 in_progress)."""
+
+    def __init__(self):
+        super().__init__(DemoWorld())
+
+    def load_candidates(self, searcher_id):
+        return super().load_candidates(searcher_id)[0], {}
+
+
+class FakeSnapshots:
+    """Latest list of every searcher: one entry, match_id 1 -> RECEIVER."""
+
+    def latest(self, searcher_id):
+        entry = SnapshotEntry(1, RECEIVER, 1, Decimal("0.5000"), (), False)
+        return Snapshot("list-1", NOW, (entry,))
 
 
 class FakeAuthenticator:
@@ -77,6 +100,8 @@ def api():
     owned = InMemoryBusinessOwnership({ALICE: {SENDER}, BOB: {RECEIVER}})
     app.dependency_overrides[get_business_ownership] = lambda: owned
     app.dependency_overrides[get_clock] = lambda: lambda: NOW
+    app.dependency_overrides[get_candidate_reader] = lambda: NoHistoryCandidates()
+    app.dependency_overrides[get_snapshot_repository] = lambda: FakeSnapshots()
     # one repository instance per test (a factory override would build one per request)
     repo = InMemoryCollabRequestRepository()
     app.dependency_overrides[get_collab_repository] = lambda: repo
@@ -110,6 +135,7 @@ def test_create_success_matches_contract(api):
             "sender_business_id": SENDER,
             "receiver_business_id": RECEIVER,
             "source": "ai_recommendation",
+            "match_id": 1,
             "message": "hi",
             "collaboration_types": ["joint_product", "pop_up"],
             "preferred_period": "next month",
@@ -184,6 +210,19 @@ def test_create_by_non_owner_is_403(api):
     }
     res = api.as_owner(BOB).call("create", body=body)
     assert_error(res, 403, "AUTH_FORBIDDEN")
+
+
+def test_create_unknown_receiver_is_404(api):
+    res = api.call(
+        "create",
+        body={
+            "sender_business_id": SENDER,
+            "receiver_business_id": 99,
+            "source": "profile",
+            "collaboration_types": ["other"],
+        },
+    )
+    assert_error(res, 404, "NOT_FOUND")
 
 
 @pytest.mark.parametrize(

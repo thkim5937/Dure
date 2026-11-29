@@ -3,6 +3,7 @@
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 
+from app.core.errors import AppError, ErrorCode
 from app.domain import collab_request as cr
 from app.domain.collab_request import (
     CollabRequest,
@@ -13,9 +14,13 @@ from app.domain.collab_request import (
     RequestSource,
 )
 from app.domain.repositories import (
+    VERIFIED,
+    BusinessAccessReader,
     BusinessOwnership,
+    CandidateReader,
     CollabRequestRepository,
     NotFoundInRepository,
+    RecommendationSnapshotRepository,
 )
 
 Clock = Callable[[], datetime]  # must return an aware UTC datetime
@@ -30,10 +35,16 @@ class CollabRequestService:
         self,
         repo: CollabRequestRepository,
         ownership: BusinessOwnership,
+        access: BusinessAccessReader,
+        snapshots: RecommendationSnapshotRepository,
+        candidates: CandidateReader,
         clock: Clock = utc_now,
     ) -> None:
         self._repo = repo
         self._ownership = ownership
+        self._access = access
+        self._snapshots = snapshots
+        self._candidates = candidates
         self._clock = clock
 
     def create(
@@ -48,11 +59,19 @@ class CollabRequestService:
         message: str | None = None,
         preferred_period: str | None = None,
     ) -> CollabRequest:
+        # PRD BR-REQ-24 / D-73 check order; each step runs only after the previous one passed.
         if sender_business_id == receiver_business_id:
             raise InvalidRequest("A business cannot send a request to itself")
         self._require_owner(owner_id, sender_business_id)
-        if self._repo.get_pending_between(sender_business_id, receiver_business_id):
-            raise DuplicatePendingRequest("A pending request already exists between these businesses")
+        sender = self._access.get_business_access(sender_business_id)
+        if sender is None or sender.verification_status != VERIFIED:
+            raise AppError(ErrorCode.BUSINESS_NOT_VERIFIED, "Business is not verified.")
+        receiver = self._access.get_business_access(receiver_business_id)
+        if receiver is None or receiver.verification_status != VERIFIED:
+            raise AppError(ErrorCode.NOT_FOUND, "Business not found.")
+        if self._ownership.owns(owner_id, receiver_business_id):
+            raise InvalidRequest("Both businesses belong to the same owner")
+        self._check_source(source, sender_business_id, receiver_business_id, match_id, post_id)
         draft = cr.draft_request(
             sender_business_id,
             receiver_business_id,
@@ -63,6 +82,7 @@ class CollabRequestService:
             match_id=match_id,
             preferred_period=preferred_period,
         )
+        self._check_no_conflict(sender_business_id, receiver_business_id)
         return self._repo.create(draft)
 
     def accept(self, owner_id: str, request_id: int) -> CollabRequest:
@@ -79,6 +99,33 @@ class CollabRequestService:
 
     def find_project_id(self, request_id: int) -> int | None:
         return self._repo.find_project_id(request_id)
+
+    def _check_source(
+        self, source: RequestSource, sender: int, receiver: int, match_id: int | None, post_id: int | None
+    ) -> None:
+        if source == RequestSource.AI_RECOMMENDATION:
+            snapshot = self._snapshots.latest(sender)
+            ok = (
+                match_id is not None
+                and post_id is None
+                and snapshot is not None
+                and any(e.match_id == match_id and e.business_id == receiver for e in snapshot.entries)
+            )
+            if not ok:
+                raise InvalidRequest("match_id must come from the latest recommendation for this receiver")
+        elif source == RequestSource.COLLAB_POST:
+            if match_id is not None:
+                raise InvalidRequest("COLLAB_POST requests must not have match_id")
+        elif match_id is not None or post_id is not None:
+            raise InvalidRequest("PROFILE requests must not have match_id or post_id")
+
+    def _check_no_conflict(self, sender: int, receiver: int) -> None:
+        if self._repo.get_pending_between(sender, receiver):
+            raise DuplicatePendingRequest("A pending request already exists between these businesses")
+        _, history = self._candidates.load_candidates(sender)
+        pair = history.get(receiver)
+        if pair is not None and pair.project_status == "in_progress":
+            raise DuplicatePendingRequest("An in-progress collaboration already exists between these businesses")
 
     def _respond(self, owner_id: str, request_id: int, action) -> CollabRequest:
         request = self._load(request_id)

@@ -71,6 +71,9 @@ class BusinessOwnership(Protocol):
     def owns(self, owner_id: str, business_id: int) -> bool: ...
 
 
+VERIFIED = "verified"  # BusinessAccess.verification_status of a verified business
+
+
 @dataclass(frozen=True)
 class BusinessAccess:
     owner_id: str
