@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -6,7 +7,6 @@ from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel
 
 from app.api.deps import (
-    get_business_access_reader,
     get_candidate_reader,
     get_clock,
     get_recommendation_store,
@@ -15,9 +15,8 @@ from app.api.deps import (
 )
 from app.core.errors import AppError, ErrorCode
 from app.core.schemas import DataResponse
-from app.domain.recommendation_v12 import recommend
+from app.domain.recommendation_v12 import rank_candidates, recommend
 from app.domain.repositories import (
-    BusinessAccessReader,
     CandidateReader,
     RecommendationSnapshotRepository,
 )
@@ -133,10 +132,20 @@ def latest(
 def match_reasons(
     id: Annotated[int, Path(ge=1)],
     business_id: BusinessId,
-    store: Store,
-    reader: Annotated[BusinessAccessReader, Depends(get_business_access_reader)],
+    reader: Annotated[CandidateReader, Depends(get_candidate_reader)],
     _=Guard,
 ):
-    if reader.get_business_access(id) is None:
+    subject = reader.load_profile(business_id)
+    if subject is None:
         raise AppError(ErrorCode.NOT_FOUND, "Business not found.")
-    return DataResponse(data=MatchReasons(reason_codes=store.reasons(business_id, id)))
+    candidates, history = reader.load_candidates(business_id)
+    # Same ranking path as E-10; a target E-10 would exclude (self, unverified, pending,
+    # incomplete profile) is not a recommendable candidate -> 404.
+    # An in-progress pair is still explainable, so only that exclusion is lifted.
+    pair = history.get(id)
+    if pair is not None:
+        history = {id: replace(pair, project_status=None) if pair.project_status == "in_progress" else pair}
+    ranked = rank_candidates(subject, [c for c in candidates if c.id == id], history)
+    if not ranked:
+        raise AppError(ErrorCode.NOT_FOUND, "Business not found.")
+    return DataResponse(data=MatchReasons(reason_codes=list(ranked[0].reason_codes)))
