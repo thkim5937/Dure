@@ -300,3 +300,63 @@ def test_c6_category_reason(case):
 
 def test_public_entry_is_v12():
     assert public_entry.recommend is recommend
+
+
+# ---- answer sheet P3 determinism / P4 order invariant ------------------------------------
+
+_V1_PERM = [105, 111, 103, 109, 100, 107, 101, 110, 104, 102, 108, 106]  # fixed, no randomness
+_SEED_PERM = [9, 4, 10, 7, 2, 8, 3, 5, 6]
+_P3 = {
+    "V1": (V1_SEARCHER, V1, V1_HIST, _V1_PERM),
+    "SEED_demo": (SEED_SEARCHER, SEED, SEED_HIST, _SEED_PERM),
+}
+
+
+def _snapshot(out):
+    return (
+        [
+            (i.business_id, i.reason_codes, i.past_collaboration, i.internal.score4)
+            for i in out.items
+        ],
+        out.empty_reason,
+    )
+
+
+@pytest.mark.parametrize("world", _P3)
+def test_p3_same_input_same_output_100_runs(world):
+    s, pool, hist, _ = _P3[world]
+    first = recommend(s, pool.values(), hist)
+    first_snap = _snapshot(first)
+    for _ in range(100):
+        again = recommend(s, pool.values(), hist)
+        assert again == first and _snapshot(again) == first_snap
+
+
+@pytest.mark.parametrize("world", _P3)
+def test_p3_candidate_input_order_does_not_change_result(world):
+    s, pool, hist, perm = _P3[world]
+    assert sorted(perm) == sorted(pool)
+    orders = {
+        "fixture": list(pool.values()),
+        "reversed": list(reversed(pool.values())),
+        "permuted": [pool[i] for i in perm],
+    }
+    expected = W[world]
+    results = {k: recommend(s, v, hist) for k, v in orders.items()}
+    fulls = {k: ids(rank_candidates(s, v, hist)) for k, v in orders.items()}
+    for k in orders:
+        assert ids(results[k].items) == expected["expected_top3"], k
+        assert fulls[k] == expected["expected_full_order"], k
+        assert results[k] == results["fixture"], k
+
+
+def test_p4_order_invariant_within_deprioritized_tier():
+    rank = {"good": 0, "okay": 1, "bad": 2}
+    full = rank_candidates(V1_SEARCHER, V1.values(), V1_HIST)
+    for tier in (True, False):
+        labels = [
+            rank[V1_RAW[i.business_id]["expected"]["label"]]
+            for i in full
+            if i.internal.deprioritized is tier
+        ]
+        assert labels and labels == sorted(labels), tier
