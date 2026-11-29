@@ -207,3 +207,103 @@ def test_business_profile_has_no_provisional_field_names():
     # names are split so the repo-wide leftover-name grep stays empty
     assert "indus" + "try" not in props
     assert "neighborhood" + "_id" not in props
+
+
+# ---- demo contract (9 operations, pinned 2026-11-28) ----
+DEMO_OPS = {
+    "E-10": ("POST", "/v1/recommendations"),
+    "E-11": ("GET", "/v1/recommendations"),
+    "E-12": ("GET", "/v1/businesses/{id}/match-reasons"),
+    "E-13": ("POST", "/v1/collab-requests"),
+    "E-14": ("POST", "/v1/collab-requests/{id}/accept"),
+    "E-18": ("POST", "/v1/ai/request-message"),
+    "E-19": ("POST", "/v1/collab-requests/{id}/ideas"),
+    "E-21": ("POST", "/v1/collab-requests/{id}/ideas/{idea_id}/select"),
+    "E-22": ("POST", "/v1/collab-requests/{id}/contents"),
+}
+
+
+def _flat_props(node) -> dict:
+    """Properties of a schema with $ref and allOf merged."""
+    node = _resolve(node)
+    props = dict(node.get("properties", {}))
+    for part in node.get("allOf", []):
+        props.update(_flat_props(part))
+    return props
+
+
+def _success(op, status) -> dict:
+    schema = op["responses"][status]["content"]["application/json"]["schema"]
+    return _flat_props(_flat_props(schema)["data"])
+
+
+def _all_property_names(node) -> set[str]:
+    node = _resolve(node)
+    names = set(node.get("properties", {}))
+    for child in [*node.get("properties", {}).values(), *node.get("allOf", [])]:
+        names |= _all_property_names(child)
+    if "items" in node:
+        names |= _all_property_names(node["items"])
+    return names
+
+
+def test_demo_operations_exist_with_status_and_bearer():
+    ops = _operations()
+    for label, key in DEMO_OPS.items():
+        assert key in ops, label
+        assert "x-status" in ops[key], label
+        assert {"bearerAuth": []} in ops[key]["security"], label
+
+
+def test_recommendation_snapshot_shared_and_has_no_score():
+    ops = _operations()
+    post = ops[("POST", "/v1/recommendations")]["responses"]["200"]["content"]["application/json"]
+    get = ops[("GET", "/v1/recommendations")]["responses"]["200"]["content"]["application/json"]
+    assert post["schema"] == get["schema"]
+    snapshot = post["schema"]["properties"]["data"]
+    assert snapshot == {"$ref": "#/components/schemas/RecommendationSnapshot"}
+    assert not [n for n in _all_property_names(snapshot) if "score" in n.lower()]
+    reasons = _operations()[("GET", "/v1/businesses/{id}/match-reasons")]["responses"]["200"]
+    reasons = reasons["content"]["application/json"]["schema"]["properties"]["data"]
+    assert not [n for n in _all_property_names(reasons) if "score" in n.lower()]
+
+
+def test_collab_request_create_uses_new_field_names():
+    schema = SCHEMAS["CollabRequestCreate"]
+    props = set(schema["properties"])
+    assert {"collaboration_types", "preferred_period"} <= props
+    assert not {"collab_type", "desired_timing"} & props
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["collaboration_types"]["minItems"] == 1
+    item_ref = schema["properties"]["collaboration_types"]["items"]["$ref"]
+    types_enum = SCHEMAS[item_ref.rsplit("/", 1)[-1]]["enum"]
+    assert set(types_enum) == {"mutual_promotion", "joint_product", "pop_up", "joint_event", "other"}
+    assert len(types_enum) == 5
+    assert set(schema["properties"]["source"]["enum"]) == {
+        "ai_recommendation",
+        "collab_post",
+        "profile",
+    }
+    op = _operations()[("POST", "/v1/collab-requests")]
+    assert set(_success(op, "201")) == {"request_id", "status"}
+
+
+def test_accept_response_includes_project_id():
+    op = _operations()[("POST", "/v1/collab-requests/{id}/accept")]
+    assert "project_id" in _success(op, "200")
+
+
+def test_ai_responses_carry_disclosure():
+    ops = _operations()
+    for key, status in [
+        (("POST", "/v1/ai/request-message"), "200"),
+        (("POST", "/v1/collab-requests/{id}/ideas"), "201"),
+        (("POST", "/v1/collab-requests/{id}/contents"), "201"),
+    ]:
+        assert {"ai_generated", "disclosure"} <= set(_success(ops[key], status)), key
+        assert {"403", "429", "503", "504"} <= set(ops[key]["responses"]), key
+
+
+def test_no_endpoint_not_implemented_wording():
+    text = (ROOT / "api" / "openapi.yaml").read_text(encoding="utf-8")
+    assert "No endpoint is implemented yet" not in text

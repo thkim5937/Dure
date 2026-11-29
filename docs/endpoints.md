@@ -6,12 +6,17 @@ INTERNAL DRAFT - not agreed with FE/UI/Data teammates yet.
 | F1 | POST | /v1/businesses/{business_id}/verification | owner | Verify business registration number (registry lookup vs document upload undecided) | tbd |
 | F1 | POST | /v1/businesses/{business_id}/intro-draft | owner | AI-generated one-line intro draft for the owner to edit | draft |
 | F1 | POST | /v1/me/consents | owner | Record consents | draft |
-| F2 | GET | /v1/recommendations | owner | AI-recommended collaboration candidates among registered shops | draft |
-| F3 | POST | /v1/collab-requests | owner | Send collaboration request; one flow for all entry paths via source (ai_recommendation / collab_post / profile); rate limits, opt-out, notification channel undecided | tbd |
-| F3 | POST | /v1/collab-requests/{id}/accept | owner | Receiver accepts (when contact info is revealed undecided) | tbd |
-| F3 | POST | /v1/collab-requests/{id}/reject | owner | Receiver rejects | draft |
-| F3 | POST | /v1/collab-requests/{id}/cancel | owner | Sender cancels a pending request | draft |
-| F6 | POST | /v1/collab-requests/{id}/ideas | owner | AI collaboration ideas and promotional content; output labeled AI-generated with "NOOK collaboration partner" disclosure | draft |
+| F2 | POST | /v1/recommendations?business_id= | owner | E-10 Generate a new recommendation snapshot (max 3 items, no scores; 403 BUSINESS_NOT_VERIFIED) | draft |
+| F2 | GET | /v1/recommendations?business_id= | owner | E-11 Latest snapshot; 200 with empty items and empty_reason no_list_yet when none exists yet | draft |
+| F2 | GET | /v1/businesses/{id}/match-reasons?business_id= | owner | E-12 Reason codes for a counterpart business (no scores) | draft |
+| F3 | POST | /v1/collab-requests | owner | E-13 Send collaboration request; one flow for all entry paths via source (ai_recommendation / collab_post / profile); body uses collaboration_types and preferred_period; returns request_id and status | draft |
+| F3 | POST | /v1/collab-requests/{id}/accept | owner | E-14 Receiver accepts; empty body is valid; returns request_id, status, responded_at, project_id | draft |
+| F3 | POST | /v1/collab-requests/{id}/reject | owner | E-15 Receiver rejects; returns request_id, status, responded_at (no reason) | draft |
+| F3 | POST | /v1/collab-requests/{id}/cancel | owner | E-16 Sender cancels a pending request; returns request_id, status, responded_at | draft |
+| F3 | POST | /v1/ai/request-message | owner | E-18 AI draft of the request message; not stored; AI-labeled | draft |
+| F6 | POST | /v1/collab-requests/{id}/ideas | owner | E-19 Exactly three AI collaboration ideas (no promo copy); AI-labeled | draft |
+| F6 | POST | /v1/collab-requests/{id}/ideas/{idea_id}/select | owner | E-21 Select one idea; stage becomes idea_ready | draft |
+| F6 | POST | /v1/collab-requests/{id}/contents | owner | E-22 Generate promotional content (format post/story/caption) for the selected idea; AI-labeled; 409 when no idea is selected | draft |
 | F7 | POST | /v1/public/coupons/{code}/scan | guest | Record coupon/QR scan or redemption (scope undecided) | tbd |
 | F7 | GET | /v1/me/measurements | owner | Coupon/QR effect results (scope undecided) | tbd |
 
@@ -62,8 +67,8 @@ Error code RATE_LIMITED (HTTP 429) is new: too many verification attempts.
 
 One account can own several businesses, so the client says which business it acts as, and the server verifies that the caller owns it:
 - POST /v1/collab-requests: `sender_business_id` in the request body.
-- GET /v1/recommendations and GET /v1/me/measurements: required `business_id` query parameter.
-- Accept, reject, cancel and ideas: no business is passed; the acting business is derived from the request (receiver for accept/reject, sender for cancel).
+- POST and GET /v1/recommendations, GET /v1/businesses/{id}/match-reasons and GET /v1/me/measurements: required `business_id` query parameter.
+- Accept, reject, cancel, ideas, contents and select: no business is passed; the acting business is derived from the request (receiver for accept/reject, sender for cancel).
 - Verification and intro-draft: `business_id` path parameter.
 - If the caller does not own the given business, the server answers 403 AUTH_FORBIDDEN.
 

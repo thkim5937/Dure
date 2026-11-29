@@ -1,16 +1,22 @@
-# DRAFT v0.2 - needs agreement with the frontend and UI teammates. Generated once, now edited by hand.
+# DRAFT v0.3 - demo contract pinned for 2026-12-04; needs agreement with the frontend. Edited by hand.
 openapi: 3.1.0
 info:
   title: NOOK API
-  version: 0.2.0-draft
-  summary: DRAFT v0.2 - needs agreement with the frontend and UI teammates before it is treated as final
-  description: '**DRAFT v0.2 - needs agreement with the frontend and UI teammates before it is treated
-    as final.**
+  version: 0.3.0
+  summary: DRAFT v0.3 - the 9 demo operations are pinned; the rest stays draft
+  description: '**DRAFT v0.3 - the 9 demo operations (E-10, E-11, E-12, E-13, E-14, E-18, E-19, E-21,
+    E-22) are pinned for the 2026-12-04 demo; other operations remain drafts.**
 
 
     Derived from docs/endpoints.md. Operations marked `x-status: tbd` have open decisions (login method,
-    coupon scope) and their shapes are placeholders. No endpoint is implemented
-    yet.
+    coupon scope) and their shapes are placeholders. Operations marked `x-status: draft` are the
+    working contract; the frontend and backend build against them.
+
+
+    Common rules: base path /v1; Bearer JWT on every demo operation; success body `{ "data": ... }`;
+    error body `{ "error": { "code", "message", "details" } }` (schema `Error`); every demo response
+    carries an `X-Request-Id` header. Business, request, project, match and idea ids are int64; user ids
+    are UUID strings. Scores are never exposed to clients. AI responses carry `ai_generated` and `disclosure`.
 
 
     Pagination (`limit`, `cursor`, `next_cursor`) is a draft convention that needs frontend agreement.
@@ -216,67 +222,164 @@ paths:
       security:
       - bearerAuth: []
   /v1/recommendations:
+    post:
+      tags:
+      - recommendations
+      summary: Generate a new recommendation snapshot (E-10)
+      operationId: post_v1_recommendations
+      x-status: draft
+      parameters:
+      - name: business_id
+        in: query
+        required: true
+        description: The business the caller acts as; the server verifies ownership.
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+        example: 1
+      responses:
+        '200':
+          description: New snapshot (empty items with empty_reason when nothing can be recommended).
+          headers: &reqid_header
+            X-Request-Id:
+              $ref: '#/components/headers/XRequestId'
+          content:
+            application/json:
+              schema: &recommendations_envelope
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RecommendationSnapshot'
+              example:
+                data:
+                  snapshot_id: snap_20261204_0001
+                  created_at: '2026-12-04T09:00:00Z'
+                  empty_reason: null
+                  missing_fields: []
+                  items:
+                  - rank: 1
+                    business_id: 3
+                    business_name: 밀밭제빵소
+                    category: bakery
+                    district: 달빛골목
+                    photo_url: null
+                    reason_codes:
+                    - slow_time_overlap
+                    - complementary_customers
+                    has_open_post: false
+                    past_collaboration: false
+                    match_id: 7
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - bearerAuth: []
+      description: 'No request body. 403 AUTH_FORBIDDEN when the caller does not own `business_id`; 403
+        BUSINESS_NOT_VERIFIED when the business is not verified. Items never carry a score.'
     get:
       tags:
       - recommendations
-      summary: AI-recommended collaboration candidates
+      summary: Latest recommendation snapshot (E-11)
       operationId: get_v1_recommendations
       x-status: draft
       parameters:
       - $ref: '#/components/parameters/BusinessIdQuery'
-      - $ref: '#/components/parameters/Limit'
-      - $ref: '#/components/parameters/Cursor'
       responses:
         '200':
-          description: Success.
+          description: Latest snapshot. When no snapshot exists yet the response is still 200 with empty
+            items and empty_reason no_list_yet.
+          headers: *reqid_header
+          content:
+            application/json:
+              schema: *recommendations_envelope
+              example:
+                data:
+                  snapshot_id: ''
+                  created_at: '2026-12-04T09:00:00Z'
+                  empty_reason: no_list_yet
+                  missing_fields: []
+                  items: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - bearerAuth: []
+      description: 404 only when the business does not exist. Same response schema as E-10; items never
+        carry a score.
+  /v1/businesses/{id}/match-reasons:
+    get:
+      tags:
+      - recommendations
+      summary: Why a counterpart business matches the caller's business (E-12)
+      operationId: get_v1_businesses_id_match_reasons
+      x-status: draft
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: Counterpart business id (the business being looked at).
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+        example: 3
+      - name: business_id
+        in: query
+        required: true
+        description: The caller's own business id; the server verifies ownership.
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+        example: 1
+      responses:
+        '200':
+          description: Reason codes only; no scores.
+          headers: *reqid_header
           content:
             application/json:
               schema:
                 type: object
                 required:
                 - data
-                - next_cursor
                 properties:
                   data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Recommendation'
-                  next_cursor:
-                    type:
-                    - string
-                    - 'null'
-                    description: Pass as `cursor` for the next page; null on the last page. DRAFT convention.
+                    $ref: '#/components/schemas/MatchReasons'
               example:
                 data:
-                - match_id: 7
-                  business:
-                    id: 3
-                    business_name: 밀밭제빵소
-                    district: 달빛골목
-                    category: cafe
-                    target_customers: *id002
-                    slow_times: *id003
-                    mood_tags: *id004
-                    ai_intro: 조용히 공부하기 좋은 골목 안쪽 작은 다방
-                  reason: Quiet afternoon hours overlap and the customer groups complement each other.
-                  ai_generated: true
-                  disclosure: This content was generated by AI.
-                next_cursor: null
+                  reason_codes:
+                  - slow_time_overlap
+                  - complementary_customers
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
       security:
       - bearerAuth: []
-      description: Response includes AI disclosure fields (`ai_generated`, `disclosure`); the client must
-        show the disclosure.
   /v1/collab-requests:
     post:
       tags:
       - collab-requests
-      summary: Send a collaboration request
+      summary: Send a collaboration request (E-13)
       operationId: post_v1_collab_requests
-      x-status: tbd
+      x-status: draft
       requestBody:
         required: true
         content:
@@ -287,13 +390,16 @@ paths:
               sender_business_id: 1
               receiver_business_id: 3
               source: ai_recommendation
-              post_id: null
+              match_id: 7
+              collaboration_types:
+              - joint_product
+              - pop_up
+              preferred_period: next month
               message: Shall we run a joint event?
-              collab_type: joint_event
-              desired_timing: next month
       responses:
         '201':
-          description: Success.
+          description: Request created in status pending.
+          headers: *reqid_header
           content:
             application/json:
               schema:
@@ -302,50 +408,48 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/CollabRequest'
+                    $ref: '#/components/schemas/CollabRequestCreated'
               example:
                 data:
-                  id: 1
-                  sender_business_id: 1
-                  receiver_business_id: 3
-                  source: ai_recommendation
+                  request_id: 1
                   status: pending
-                  post_id: null
-                  match_id: null
-                  message: null
-                  collab_type: null
-                  desired_timing: null
-                  responded_at: null
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          $ref: '#/components/responses/DemoForbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
       security:
       - bearerAuth: []
-      description: Open decision, see docs/endpoints.md; shape is a placeholder.
+      description: 403 AUTH_FORBIDDEN when the caller does not own `sender_business_id`. 409 REQUEST_INVALID_STATE
+        for a duplicate pending request.
   /v1/collab-requests/{id}/accept:
     post:
       tags:
       - collab-requests
-      summary: Receiver accepts a request
+      summary: Receiver accepts a request (E-14)
       operationId: post_v1_collab_requests_id_accept
-      x-status: tbd
+      x-status: draft
       parameters:
-      - name: id
-        in: path
-        required: true
-        description: Collaboration request id
-        schema:
-          type: integer
-          minimum: 1
-        example: 1
+      - $ref: '#/components/parameters/CollabRequestId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              description: No fields; an empty body or an empty object is valid.
       responses:
         '200':
-          description: Success.
+          description: Request accepted and a project created.
+          headers: *reqid_header
           content:
             application/json:
               schema:
@@ -354,48 +458,39 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/CollabRequest'
+                    $ref: '#/components/schemas/CollabRequestAccepted'
               example:
                 data:
-                  id: 1
-                  sender_business_id: 1
-                  receiver_business_id: 3
-                  source: ai_recommendation
+                  request_id: 1
                   status: accepted
-                  post_id: null
-                  match_id: null
-                  message: null
-                  collab_type: null
-                  desired_timing: null
-                  responded_at: null
+                  responded_at: '2026-12-04T09:05:00Z'
+                  project_id: 1
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/InvalidState'
+        '500':
+          $ref: '#/components/responses/InternalError'
       security:
       - bearerAuth: []
-      description: Open decision, see docs/endpoints.md; shape is a placeholder.
+      description: 403 AUTH_FORBIDDEN when the caller is not the receiver.
   /v1/collab-requests/{id}/reject:
     post:
       tags:
       - collab-requests
-      summary: Receiver rejects a request
+      summary: Receiver rejects a request (E-15)
       operationId: post_v1_collab_requests_id_reject
       x-status: draft
       parameters:
-      - name: id
-        in: path
-        required: true
-        description: Collaboration request id
-        schema:
-          type: integer
-          minimum: 1
-        example: 1
+      - $ref: '#/components/parameters/CollabRequestId'
       responses:
         '200':
-          description: Success.
+          description: Request rejected. No rejection reason is returned.
+          headers: *reqid_header
           content:
             application/json:
               schema:
@@ -404,47 +499,37 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/CollabRequest'
+                    $ref: '#/components/schemas/CollabRequestResponded'
               example:
                 data:
-                  id: 1
-                  sender_business_id: 1
-                  receiver_business_id: 3
-                  source: ai_recommendation
+                  request_id: 1
                   status: rejected
-                  post_id: null
-                  match_id: null
-                  message: null
-                  collab_type: null
-                  desired_timing: null
-                  responded_at: null
+                  responded_at: '2026-12-04T09:05:00Z'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/InvalidState'
+        '500':
+          $ref: '#/components/responses/InternalError'
       security:
       - bearerAuth: []
   /v1/collab-requests/{id}/cancel:
     post:
       tags:
       - collab-requests
-      summary: Sender cancels a pending request
+      summary: Sender cancels a pending request (E-16)
       operationId: post_v1_collab_requests_id_cancel
       x-status: draft
       parameters:
-      - name: id
-        in: path
-        required: true
-        description: Collaboration request id
-        schema:
-          type: integer
-          minimum: 1
-        example: 1
+      - $ref: '#/components/parameters/CollabRequestId'
       responses:
         '200':
-          description: Success.
+          description: Request cancelled.
+          headers: *reqid_header
           content:
             application/json:
               schema:
@@ -453,49 +538,94 @@ paths:
                 - data
                 properties:
                   data:
-                    $ref: '#/components/schemas/CollabRequest'
+                    $ref: '#/components/schemas/CollabRequestResponded'
               example:
                 data:
-                  id: 1
-                  sender_business_id: 1
-                  receiver_business_id: 3
-                  source: ai_recommendation
+                  request_id: 1
                   status: cancelled
-                  post_id: null
-                  match_id: null
-                  message: null
-                  collab_type: null
-                  desired_timing: null
-                  responded_at: '2026-10-08T09:00:00Z'
+                  responded_at: '2026-12-04T09:05:00Z'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          $ref: '#/components/responses/DemoForbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/InvalidState'
+        '500':
+          $ref: '#/components/responses/InternalError'
       security:
       - bearerAuth: []
+  /v1/ai/request-message:
+    post:
+      tags:
+      - ideas
+      summary: AI draft of the request message (E-18)
+      operationId: post_v1_ai_request_message
+      x-status: draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestMessageCreate'
+            example:
+              sender_business_id: 1
+              receiver_business_id: 3
+              collaboration_types:
+              - joint_product
+      responses:
+        '200':
+          description: Draft message. It is not stored.
+          headers: *reqid_header
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RequestMessageDraft'
+              example:
+                data:
+                  draft: Hello! Shall we try a joint product together?
+                  ai_generated: true
+                  disclosure: This content was generated by AI.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/AiLimitExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AiUnavailable'
+        '504':
+          $ref: '#/components/responses/AiTimeout'
+      security:
+      - bearerAuth: []
+      description: 'AI operation. 403 AUTH_FORBIDDEN (caller does not own `sender_business_id`) or 403
+        CONSENT_REQUIRED. Response carries `ai_generated` and `disclosure`; the client must show the
+        disclosure.'
   /v1/collab-requests/{id}/ideas:
     post:
       tags:
       - ideas
-      summary: AI collaboration ideas and promotional content
+      summary: Generate three collaboration ideas (E-19)
       operationId: post_v1_collab_requests_id_ideas
       x-status: draft
       parameters:
-      - name: id
-        in: path
-        required: true
-        description: Collaboration request id
-        schema:
-          type: integer
-          minimum: 1
-        example: 1
+      - $ref: '#/components/parameters/CollabRequestId'
       responses:
-        '200':
-          description: Success.
+        '201':
+          description: Exactly three ideas. No promotional copy here (see E-22).
+          headers: *reqid_header
           content:
             application/json:
               schema:
@@ -508,19 +638,153 @@ paths:
               example:
                 data:
                   ideas:
-                  - title: Morning bread-and-coffee set
+                  - idea_id: 1
+                    title: Morning bread-and-coffee set
                     description: Pair a loaf with a drink at a bundled price.
-                  promo_text: Fresh bread meets slow coffee, two doors apart.
+                    expected_effect: More morning foot traffic for both shops.
+                  - idea_id: 2
+                    title: Weekend pop-up corner
+                    description: Each shop hosts the other for one weekend.
+                    expected_effect: Cross-introduces both customer groups.
+                  - idea_id: 3
+                    title: Stamp-card swap
+                    description: Customers collect stamps at both shops.
+                    expected_effect: Repeat visits at both shops.
                   ai_generated: true
                   disclosure: This content was generated by AI.
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+        '429':
+          $ref: '#/components/responses/AiLimitExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AiUnavailable'
+        '504':
+          $ref: '#/components/responses/AiTimeout'
       security:
       - bearerAuth: []
-      description: Response includes AI disclosure fields (`ai_generated`, `disclosure`); the client must
-        show the disclosure.
+      description: 'AI operation, no body. 403 AUTH_FORBIDDEN for a non-participant or 403 CONSENT_REQUIRED.
+        409 REQUEST_INVALID_STATE when the request is not accepted. Response carries `ai_generated`
+        and `disclosure`.'
+  /v1/collab-requests/{id}/ideas/{idea_id}/select:
+    post:
+      tags:
+      - ideas
+      summary: Select one idea (E-21)
+      operationId: post_v1_collab_requests_id_ideas_idea_id_select
+      x-status: draft
+      parameters:
+      - $ref: '#/components/parameters/CollabRequestId'
+      - name: idea_id
+        in: path
+        required: true
+        description: Idea id from E-19.
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+        example: 1
+      responses:
+        '200':
+          description: Idea selected; the project moves to stage idea_ready.
+          headers: *reqid_header
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IdeaSelected'
+              example:
+                data:
+                  idea_id: 1
+                  is_selected: true
+                  stage: idea_ready
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - bearerAuth: []
+      description: No body. 403 AUTH_FORBIDDEN for a non-participant.
+  /v1/collab-requests/{id}/contents:
+    post:
+      tags:
+      - ideas
+      summary: Generate promotional content for the selected idea (E-22)
+      operationId: post_v1_collab_requests_id_contents
+      x-status: draft
+      parameters:
+      - $ref: '#/components/parameters/CollabRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContentCreate'
+            example:
+              format: post
+      responses:
+        '201':
+          description: Generated content.
+          headers: *reqid_header
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GeneratedContent'
+              example:
+                data:
+                  content_id: 1
+                  format: post
+                  title: Bread meets coffee
+                  body: Fresh bread meets slow coffee, two doors apart.
+                  hashtags:
+                  - '#NOOK'
+                  - '#joint'
+                  ai_generated: true
+                  disclosure: This content was generated by AI.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/AiLimitExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AiUnavailable'
+        '504':
+          $ref: '#/components/responses/AiTimeout'
+      security:
+      - bearerAuth: []
+      description: 'AI operation. 409 REQUEST_INVALID_STATE when no idea is selected. 403 AUTH_FORBIDDEN
+        for a non-participant or 403 CONSENT_REQUIRED. Response carries `ai_generated` and `disclosure`.'
   /v1/public/coupons/{code}/scan:
     post:
       tags:
@@ -604,8 +868,24 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: login method undecided (app vs web), see docs/auth-options.md
+      bearerFormat: JWT
+      description: Supabase-issued JWT in the Authorization header (docs/auth.md).
+  headers:
+    XRequestId:
+      description: Request correlation id; quote it when reporting a problem.
+      schema:
+        type: string
   parameters:
+    CollabRequestId:
+      name: id
+      in: path
+      required: true
+      description: Collaboration request id
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+      example: 1
     BusinessId:
       name: business_id
       in: path
@@ -613,6 +893,7 @@ components:
       description: Business id; the caller must own it (one account can own several businesses).
       schema:
         type: integer
+        format: int64
     BusinessIdQuery:
       name: business_id
       in: query
@@ -621,6 +902,7 @@ components:
         verifies ownership and answers 403 AUTH_FORBIDDEN otherwise.
       schema:
         type: integer
+        format: int64
         minimum: 1
     Limit:
       name: limit
@@ -642,6 +924,9 @@ components:
   responses:
     Unauthorized:
       description: Not logged in, or token missing/expired.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
       content:
         application/json:
           schema:
@@ -653,6 +938,9 @@ components:
               details: []
     Forbidden:
       description: Authenticated but not allowed to perform this action.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
       content:
         application/json:
           schema:
@@ -664,6 +952,9 @@ components:
               details: []
     NotFound:
       description: Resource does not exist.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
       content:
         application/json:
           schema:
@@ -675,6 +966,9 @@ components:
               details: []
     InvalidState:
       description: Action not allowed in the resource's current state.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
       content:
         application/json:
           schema:
@@ -686,6 +980,9 @@ components:
               details: []
     ValidationFailed:
       description: Request body/params invalid.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
       content:
         application/json:
           schema:
@@ -700,6 +997,9 @@ components:
                 type: string_too_long
     RateLimited:
       description: Too many verification attempts (5 per 10 minutes per user).
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
       content:
         application/json:
           schema:
@@ -709,9 +1009,140 @@ components:
               code: RATE_LIMITED
               message: Too many verification attempts. Try again later.
               details: []
+    DemoForbidden:
+      description: 'Authenticated but refused: AUTH_FORBIDDEN (not the owner, receiver or participant),
+        BUSINESS_NOT_VERIFIED (business is not verified) or CONSENT_REQUIRED (AI consent missing). The
+        operation description says which codes apply.'
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            auth_forbidden:
+              value:
+                error:
+                  code: AUTH_FORBIDDEN
+                  message: Not allowed.
+                  details: []
+            business_not_verified:
+              value:
+                error:
+                  code: BUSINESS_NOT_VERIFIED
+                  message: The business is not verified.
+                  details: []
+            consent_required:
+              value:
+                error:
+                  code: CONSENT_REQUIRED
+                  message: AI consent is required.
+                  details: []
+    InternalError:
+      description: Unexpected server error.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: Internal server error.
+              details: []
+    AiLimitExceeded:
+      description: AI usage limit reached.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: AI_LIMIT_EXCEEDED
+              message: AI usage limit exceeded.
+              details: []
+    AiUnavailable:
+      description: AI service unavailable.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: AI_UNAVAILABLE
+              message: AI service is unavailable.
+              details: []
+    AiTimeout:
+      description: AI service timed out.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: AI_TIMEOUT
+              message: AI service timed out.
+              details: []
   schemas:
+    Error:
+      type: object
+      required:
+      - error
+      description: Error envelope used by the demo operations. Superset of ErrorResponse; merge them
+        once the application ErrorCode enum has the new codes.
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          - details
+          properties:
+            code:
+              type: string
+              enum:
+              - AUTH_REQUIRED
+              - AUTH_FORBIDDEN
+              - BUSINESS_NOT_VERIFIED
+              - CONSENT_REQUIRED
+              - NOT_FOUND
+              - REQUEST_INVALID_STATE
+              - REQUEST_VALIDATION_FAILED
+              - RATE_LIMITED
+              - AI_LIMIT_EXCEEDED
+              - INTERNAL_ERROR
+              - AI_UNAVAILABLE
+              - AI_TIMEOUT
+              - HTTP_ERROR
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+                  type:
+                    type: string
+              description: Field errors for REQUEST_VALIDATION_FAILED; otherwise empty.
     ErrorResponse:
       type: object
+      description: Legacy error envelope; its code enum mirrors the application ErrorCode.
       required:
       - error
       properties:
@@ -837,50 +1268,295 @@ components:
           - 'null'
           format: date-time
           description: Null while the request is pending.
+    CollaborationType:
+      type: string
+      enum:
+      - mutual_promotion
+      - joint_product
+      - pop_up
+      - joint_event
+      - other
     CollabRequestCreate:
       type: object
+      additionalProperties: false
       required:
       - sender_business_id
       - receiver_business_id
       - source
+      - collaboration_types
       properties:
         sender_business_id:
           type: integer
+          format: int64
           minimum: 1
           description: The business the caller acts as; the server must verify that the caller owns it
             and answer 403 AUTH_FORBIDDEN otherwise.
         receiver_business_id:
           type: integer
+          format: int64
+          minimum: 1
         source:
           type: string
           enum:
           - ai_recommendation
           - collab_post
           - profile
-        post_id:
-          type:
-          - integer
-          - 'null'
-          description: Required when source is collab_post; must be null otherwise.
-        match_id:
-          type:
-          - integer
-          - 'null'
+        collaboration_types:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/CollaborationType'
+        preferred_period:
+          type: string
+          maxLength: 50
         message:
+          type: string
+          maxLength: 500
+        match_id:
+          type: integer
+          format: int64
+          description: Optional; the match_id of the recommendation item when source is ai_recommendation.
+        post_id:
+          type: integer
+          format: int64
+          description: Optional; required when source is collab_post.
+    CollabRequestCreated:
+      type: object
+      required:
+      - request_id
+      - status
+      properties:
+        request_id:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - pending
+    CollabRequestResponded:
+      type: object
+      description: Result of reject or cancel. No rejection reason is returned.
+      required:
+      - request_id
+      - status
+      - responded_at
+      properties:
+        request_id:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - rejected
+          - cancelled
+        responded_at:
+          type: string
+          format: date-time
+    CollabRequestAccepted:
+      type: object
+      required:
+      - request_id
+      - status
+      - responded_at
+      - project_id
+      properties:
+        request_id:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - accepted
+        responded_at:
+          type: string
+          format: date-time
+        project_id:
+          type: integer
+          format: int64
+    RecommendationSnapshot:
+      type: object
+      description: Never contains a score.
+      required:
+      - snapshot_id
+      - created_at
+      - empty_reason
+      - missing_fields
+      - items
+      properties:
+        snapshot_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        empty_reason:
           type:
           - string
           - 'null'
-        collab_type:
+          enum:
+          - no_list_yet
+          - profile_incomplete
+          - no_eligible_candidates
+          - null
+          description: Set when items is empty; null otherwise.
+        missing_fields:
+          type: array
+          items:
+            type: string
+          description: Profile fields still missing (relevant for profile_incomplete).
+        items:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/RecommendationItem'
+    RecommendationItem:
+      type: object
+      required:
+      - rank
+      - business_id
+      - business_name
+      - category
+      - district
+      - photo_url
+      - reason_codes
+      - has_open_post
+      - past_collaboration
+      - match_id
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          maximum: 3
+        business_id:
+          type: integer
+          format: int64
+        business_name:
+          type: string
+        category:
+          type: string
+        district:
           type:
           - string
           - 'null'
-          enum: *collab_type_enum
-          description: PROVISIONAL value list until the data teammate fixes the DB catalog.
-          x-provisional: true
-        desired_timing:
+        photo_url:
           type:
           - string
           - 'null'
+          format: uri
+        reason_codes:
+          type: array
+          items:
+            type: string
+        has_open_post:
+          type: boolean
+        past_collaboration:
+          type: boolean
+        match_id:
+          type: integer
+          format: int64
+          description: Pass as match_id when creating a request with source ai_recommendation.
+    MatchReasons:
+      type: object
+      description: Never contains a score.
+      required:
+      - reason_codes
+      properties:
+        reason_codes:
+          type: array
+          items:
+            type: string
+    RequestMessageCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - sender_business_id
+      - receiver_business_id
+      - collaboration_types
+      properties:
+        sender_business_id:
+          type: integer
+          format: int64
+          minimum: 1
+        receiver_business_id:
+          type: integer
+          format: int64
+          minimum: 1
+        collaboration_types:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/CollaborationType'
+    RequestMessageDraft:
+      allOf:
+      - $ref: '#/components/schemas/AIGeneratedMeta'
+      - type: object
+        required:
+        - draft
+        properties:
+          draft:
+            type: string
+            description: Draft request message; it is not stored (assumption, PRD 6.5.2).
+    IdeaSelected:
+      type: object
+      description: Output fields are an assumption, PRD 6.5.2.
+      required:
+      - idea_id
+      - is_selected
+      - stage
+      properties:
+        idea_id:
+          type: integer
+          format: int64
+        is_selected:
+          type: boolean
+          enum:
+          - true
+        stage:
+          type: string
+          enum:
+          - idea_ready
+          description: (assumption, PRD 6.5.2)
+    ContentCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - format
+      properties:
+        format:
+          type: string
+          enum:
+          - post
+          - story
+          - caption
+          description: The demo uses post (assumption, PRD 6.5.2).
+    GeneratedContent:
+      allOf:
+      - $ref: '#/components/schemas/AIGeneratedMeta'
+      - type: object
+        description: Output field names are an assumption, PRD 6.5.2.
+        required:
+        - content_id
+        - format
+        - title
+        - body
+        - hashtags
+        properties:
+          content_id:
+            type: integer
+            format: int64
+          format:
+            type: string
+            enum:
+            - post
+            - story
+            - caption
+          title:
+            type: string
+          body:
+            type: string
+          hashtags:
+            type: array
+            items:
+              type: string
     BusinessProfile:
       type: object
       required:
@@ -1115,21 +1791,32 @@ components:
       allOf:
       - $ref: '#/components/schemas/AIGeneratedMeta'
       - type: object
+        description: Ideas only; promotional copy comes from E-22. Output field names are an assumption,
+          PRD 6.5.2.
         required:
         - ideas
-        - promo_text
         properties:
           ideas:
             type: array
+            minItems: 3
+            maxItems: 3
             items:
               type: object
+              required:
+              - idea_id
+              - title
+              - description
+              - expected_effect
               properties:
+                idea_id:
+                  type: integer
+                  format: int64
                 title:
                   type: string
                 description:
                   type: string
-          promo_text:
-            type: string
+                expected_effect:
+                  type: string
     CouponScanResult:
       type: object
       x-status: tbd
