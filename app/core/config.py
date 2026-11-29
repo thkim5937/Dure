@@ -35,8 +35,6 @@ class Settings(BaseSettings):
 
     def ensure_backends_implemented(self) -> None:
         """Fail fast at startup for backends that are selected but not built yet."""
-        if self.REPO_BACKEND != "memory":
-            raise RuntimeError(f"REPO_BACKEND={self.REPO_BACKEND} is not implemented yet; use memory.")
         if self.AI_BACKEND != "fake":
             raise RuntimeError(f"AI_BACKEND={self.AI_BACKEND} is not implemented yet; use fake.")
 

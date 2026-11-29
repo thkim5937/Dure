@@ -4,6 +4,7 @@ from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends, Request
+from pydantic import SecretStr
 
 from app.core.config import settings
 from app.core.errors import AppError, ErrorCode
@@ -15,16 +16,35 @@ from app.domain.repositories import (
     BusinessAccess,
     BusinessAccessReader,
     BusinessOwnership,
+    CandidateReader,
+    CollabContentRepository,
+    CollabProjectRepository,
     CollabRequestRepository,
+    RecommendationSnapshotRepository,
 )
 from app.infra.auth.not_configured import NotConfiguredAuthenticator
 from app.infra.auth.supabase_authenticator import SupabaseAuthenticator
 from app.infra.auth.supabase_jwt import JwksKeyProvider, SupabaseJwtVerifier
 from app.infra.fake_ai import FakeAIProvider
+from app.infra.memory.candidate_reader import InMemoryCandidateReader
 from app.infra.memory.collab_request_repository import InMemoryCollabRequestRepository
+from app.infra.memory.content_repository import InMemoryCollabContentRepository
 from app.infra.memory.content_store import InMemoryContentStore
 from app.infra.memory.demo_world import DemoWorld, parse_demo_owners
+from app.infra.memory.project_repository import InMemoryCollabProjectRepository
+from app.infra.memory.recommendation_snapshot_repository import (
+    InMemoryRecommendationSnapshotRepository,
+)
 from app.infra.memory.recommendation_store import InMemoryRecommendationStore
+from app.infra.supabase.business_ownership import SupabaseBusinessOwnership
+from app.infra.supabase.candidate_reader import SupabaseCandidateReader
+from app.infra.supabase.collab_request_repository import SupabaseCollabRequestRepository
+from app.infra.supabase.content_repository import SupabaseCollabContentRepository
+from app.infra.supabase.project_repository import SupabaseCollabProjectRepository
+from app.infra.supabase.recommendation_snapshot_repository import (
+    SupabaseRecommendationSnapshotRepository,
+)
+from app.infra.supabase_rest import SupabaseRestClient
 
 
 def extract_credentials(request: Request) -> str | None:
@@ -67,16 +87,31 @@ CONSENT_KEY = "consents"  # assumption: TRD 4.6, finalize with M7-03 seed
 AI_CONSENT_ITEM = "ai_external_transfer"  # assumption: TRD 4.6, finalize with M7-03 seed
 
 
+def _supabase() -> bool:
+    return settings.REPO_BACKEND == "supabase"
+
+
+@lru_cache
+def _client_for(url: str, service_key: str) -> SupabaseRestClient:
+    # One client (one connection pool) per process; building it makes no network call.
+    return SupabaseRestClient(url, SecretStr(service_key))
+
+
+def get_supabase_client() -> SupabaseRestClient:
+    # Only called in supabase mode, where Settings validation guarantees both values.
+    return _client_for(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY.get_secret_value())
+
+
 @lru_cache
 def get_demo_world() -> DemoWorld:
-    # ponytail: REPO_BACKEND=memory is the only implemented backend (checked at startup)
-    return DemoWorld(parse_demo_owners(settings.MEMORY_DEMO_OWNERS))
+    # MEMORY_DEMO_OWNERS is ignored in supabase mode (the fake E-10..E-12/AI handlers still use the world)
+    return DemoWorld(None if _supabase() else parse_demo_owners(settings.MEMORY_DEMO_OWNERS))
 
 
 def get_business_access_reader(
     world: Annotated[DemoWorld, Depends(get_demo_world)],
 ) -> BusinessAccessReader:
-    return world
+    return SupabaseBusinessOwnership(get_supabase_client()) if _supabase() else world
 
 
 def require_verified_business(
@@ -109,13 +144,47 @@ def ai_consent(user: Annotated[AuthenticatedOwner, Depends(current_user)]) -> Au
 
 
 @lru_cache
+def _memory_collab_repository() -> CollabRequestRepository:
+    return InMemoryCollabRequestRepository()  # process-wide, like the demo deploy
+
+
 def get_collab_repository() -> CollabRequestRepository:
-    # ponytail: process-wide in-memory store; replaced by a database repository later
-    return InMemoryCollabRequestRepository()
+    return SupabaseCollabRequestRepository(get_supabase_client()) if _supabase() else _memory_collab_repository()
 
 
 def get_business_ownership(world: Annotated[DemoWorld, Depends(get_demo_world)]) -> BusinessOwnership:
-    return world
+    return SupabaseBusinessOwnership(get_supabase_client()) if _supabase() else world
+
+
+def get_candidate_reader(world: Annotated[DemoWorld, Depends(get_demo_world)]) -> CandidateReader:
+    return SupabaseCandidateReader(get_supabase_client()) if _supabase() else InMemoryCandidateReader(world)
+
+
+@lru_cache
+def _memory_snapshots() -> RecommendationSnapshotRepository:
+    return InMemoryRecommendationSnapshotRepository()
+
+
+@lru_cache
+def _memory_content() -> CollabContentRepository:
+    return InMemoryCollabContentRepository()
+
+
+@lru_cache
+def _memory_projects() -> CollabProjectRepository:
+    return InMemoryCollabProjectRepository()
+
+
+def get_snapshot_repository() -> RecommendationSnapshotRepository:
+    return SupabaseRecommendationSnapshotRepository(get_supabase_client()) if _supabase() else _memory_snapshots()
+
+
+def get_collab_content_repository() -> CollabContentRepository:
+    return SupabaseCollabContentRepository(get_supabase_client()) if _supabase() else _memory_content()
+
+
+def get_collab_project_repository() -> CollabProjectRepository:
+    return SupabaseCollabProjectRepository(get_supabase_client()) if _supabase() else _memory_projects()
 
 
 @lru_cache
