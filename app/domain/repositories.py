@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from app.domain.collab_request import CollabRequest, DomainError
+from app.domain.recommendation_v12 import PairHistory, ShopProfile
 
 
 class AlreadyExists(DomainError):
@@ -57,4 +58,14 @@ class BusinessAccess:
 class BusinessAccessReader(Protocol):
     def get_business_access(self, business_id: int) -> BusinessAccess | None:
         """Owner and verification status, or None if the business does not exist."""
+        ...
+
+
+class CandidateReader(Protocol):
+    def load_profile(self, business_id: int) -> ShopProfile | None:
+        """The business as a ShopProfile (any verification status), or None if unknown."""
+        ...
+
+    def load_candidates(self, searcher_id: int) -> tuple[list[ShopProfile], dict[int, PairHistory]]:
+        """Verified businesses other than the searcher, plus history for those with any."""
         ...
