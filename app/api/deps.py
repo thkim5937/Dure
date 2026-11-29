@@ -1,7 +1,6 @@
 """Auth plug-in points. Routers get the caller ONLY via `current_owner`."""
 
 from functools import lru_cache
-from itertools import count
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -155,12 +154,9 @@ def get_clock() -> Clock:
     return utc_now
 
 
-_next_id = count(1).__next__  # ids must stay unique although the service is built per request
-
-
 def get_collab_service(
     repo: Annotated[CollabRequestRepository, Depends(get_collab_repository)],
     ownership: Annotated[BusinessOwnership, Depends(get_business_ownership)],
     clock: Annotated[Clock, Depends(get_clock)],
 ) -> CollabRequestService:
-    return CollabRequestService(repo, ownership, clock, next_id=_next_id)
+    return CollabRequestService(repo, ownership, clock)

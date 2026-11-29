@@ -2,7 +2,6 @@
 
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
-from itertools import count
 
 from app.domain import collab_request as cr
 from app.domain.collab_request import (
@@ -32,13 +31,10 @@ class CollabRequestService:
         repo: CollabRequestRepository,
         ownership: BusinessOwnership,
         clock: Clock = utc_now,
-        next_id: Callable[[], int] | None = None,
     ) -> None:
         self._repo = repo
         self._ownership = ownership
         self._clock = clock
-        # ponytail: in-process counter; a database repository assigns ids itself
-        self._next_id = next_id or count(1).__next__
 
     def create(
         self,
@@ -57,8 +53,7 @@ class CollabRequestService:
         self._require_owner(owner_id, sender_business_id)
         if self._repo.get_pending_between(sender_business_id, receiver_business_id):
             raise DuplicatePendingRequest("A pending request already exists between these businesses")
-        request = cr.create_request(
-            self._next_id(),
+        draft = cr.draft_request(
             sender_business_id,
             receiver_business_id,
             source,
@@ -68,8 +63,7 @@ class CollabRequestService:
             match_id=match_id,
             preferred_period=preferred_period,
         )
-        self._repo.add(request)
-        return request
+        return self._repo.create(draft)
 
     def accept(self, owner_id: str, request_id: int) -> CollabRequest:
         return self._respond(owner_id, request_id, cr.accept)

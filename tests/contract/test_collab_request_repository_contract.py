@@ -3,9 +3,13 @@
 To cover a new implementation (e.g. database-backed), add its factory to FACTORIES.
 """
 
+import json
+import re
 from datetime import UTC, datetime
 
+import httpx
 import pytest
+from pydantic import SecretStr
 
 from app.domain.collab_request import (
     CollabType,
@@ -14,11 +18,74 @@ from app.domain.collab_request import (
     accept,
     cancel,
     create_request,
+    draft_request,
 )
 from app.domain.repositories import AlreadyExists, NotFoundInRepository
 from app.infra.memory.collab_request_repository import InMemoryCollabRequestRepository
+from app.infra.supabase.collab_request_repository import SupabaseCollabRequestRepository
+from app.infra.supabase_rest import SupabaseRestClient
 
-FACTORIES = [InMemoryCollabRequestRepository]
+
+class FakePostgrest:
+    """Behaves like PostgREST for collab_requests (+ the accept trigger's collab_projects)."""
+
+    def __init__(self):
+        self.rows: list[dict] = []
+        self.projects: list[dict] = []
+        self.calls: list[httpx.Request] = []
+        self._next = 1
+
+    def transport(self):
+        return httpx.MockTransport(self.handle)
+
+    @staticmethod
+    def _match(row, params):
+        for key, val in params.items():
+            if key in ("select", "order", "limit"):
+                continue
+            if key == "or":
+                pairs = re.findall(r"and\((\w+)\.eq\.(\d+),(\w+)\.eq\.(\d+)\)", val)
+                if not any(row[c1] == int(v1) and row[c2] == int(v2) for c1, v1, c2, v2 in pairs):
+                    return False
+            else:
+                want = int(val[3:]) if val[3:].isdigit() else val[3:]
+                if row[key] != want:
+                    return False
+        return True
+
+    def handle(self, req: httpx.Request) -> httpx.Response:
+        self.calls.append(req)
+        params = dict(req.url.params)
+        table = req.url.path.rsplit("/", 1)[-1]
+        if table == "collab_projects":
+            return httpx.Response(200, json=[p for p in self.projects if self._match(p, params)])
+        if req.method == "POST":
+            body = json.loads(req.content)
+            if "id" in body and any(r["id"] == body["id"] for r in self.rows):
+                err = {"code": "23505", "message": 'duplicate key value violates unique constraint "collab_requests_pkey"'}
+                return httpx.Response(409, json=err)
+            row = {"id": self._next, "created_at": "2026-01-01T00:00:00+00:00", "responded_at": None} | body
+            self._next = max(self._next, row["id"]) + 1
+            self.rows.append(row)
+            return httpx.Response(201, json=[row])
+        rows = [r for r in self.rows if self._match(r, params)]
+        if req.method == "PATCH":
+            for r in rows:
+                r.update(json.loads(req.content))
+                if r["status"] == "accepted" and not any(p["request_id"] == r["id"] for p in self.projects):
+                    self.projects.append({"id": len(self.projects) + 1, "request_id": r["id"]})
+        elif "limit" in params:
+            rows = rows[: int(params["limit"])]
+        return httpx.Response(200, json=rows)
+
+
+def rest_repo(fake=None):
+    fake = fake or FakePostgrest()
+    client = SupabaseRestClient("https://x.test/rest/v1", SecretStr("dummy"), transport=fake.transport())
+    return SupabaseCollabRequestRepository(client)
+
+
+FACTORIES = [InMemoryCollabRequestRepository, rest_repo]
 
 
 @pytest.fixture(params=FACTORIES, ids=lambda f: f.__name__)
@@ -138,3 +205,58 @@ def test_each_accepted_request_gets_its_own_project(repo):
         repo.add(r)
         repo.update(accept(r, receiver, datetime(2026, 1, 1, tzinfo=UTC)))
     assert repo.find_project_id(1) != repo.find_project_id(2)
+
+
+def new(sender=1, receiver=2):
+    return draft_request(sender, receiver, RequestSource.PROFILE, [CollabType.OTHER])
+
+
+def test_create_assigns_increasing_ids_and_returns_stored_entity(repo):
+    first, second = repo.create(new(1, 2)), repo.create(new(1, 3))
+    assert 0 < first.id < second.id
+    assert first.status == RequestStatus.PENDING and first.responded_at is None
+    assert repo.get(first.id) == first and repo.get(second.id) == second
+
+
+def test_transition_succeeds_once(repo):
+    created = repo.create(new())
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    moved = repo.transition(created.id, RequestStatus.PENDING, RequestStatus.ACCEPTED, now)
+    assert moved.status == RequestStatus.ACCEPTED and moved.responded_at == now
+    assert repo.get(created.id) == moved
+    assert repo.transition(created.id, RequestStatus.PENDING, RequestStatus.ACCEPTED, now) is None
+    assert repo.find_project_id(created.id) is not None
+
+
+def test_transition_unknown_id_returns_none(repo):
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    assert repo.transition(999, RequestStatus.PENDING, RequestStatus.CANCELLED, now) is None
+
+
+def test_created_request_found_between_pair_in_both_directions(repo):
+    created = repo.create(new(1, 2))
+    assert repo.get_pending_between(1, 2) == created
+    assert repo.get_pending_between(2, 1) == created
+
+
+def test_rest_transition_is_a_conditional_patch_with_return_representation():
+    fake = FakePostgrest()
+    repo = rest_repo(fake)
+    created = repo.create(new())
+    fake.calls.clear()
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    repo.transition(created.id, RequestStatus.PENDING, RequestStatus.REJECTED, now)
+    (call,) = fake.calls
+    assert call.method == "PATCH"
+    assert dict(call.url.params) == {"id": f"eq.{created.id}", "status": "eq.pending"}
+    assert call.headers["Prefer"] == "return=representation"
+    assert json.loads(call.content) == {"status": "rejected", "responded_at": now.isoformat()}
+
+
+def test_rest_insert_sends_explicit_pending_status():
+    fake = FakePostgrest()
+    rest_repo(fake).create(new())
+    (call,) = fake.calls
+    assert call.method == "POST" and call.headers["Prefer"] == "return=representation"
+    body = json.loads(call.content)
+    assert body["status"] == "pending" and "id" not in body

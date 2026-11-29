@@ -1,4 +1,7 @@
-from app.domain.collab_request import CollabRequest, RequestStatus
+from dataclasses import replace
+from datetime import datetime
+
+from app.domain.collab_request import CollabRequest, NewCollabRequest, RequestStatus, with_id
 from app.domain.repositories import AlreadyExists, NotFoundInRepository
 
 
@@ -6,11 +9,18 @@ class InMemoryCollabRequestRepository:
     def __init__(self) -> None:
         self._items: dict[int, CollabRequest] = {}  # dict keeps insertion order
         self._project_ids: dict[int, int] = {}  # request_id -> project_id
+        self._next_id = 1  # first assigned id; add() with a higher id moves it past that id
+
+    def create(self, new: NewCollabRequest) -> CollabRequest:
+        request = with_id(self._next_id, new)
+        self.add(request)
+        return request
 
     def add(self, request: CollabRequest) -> None:
         if request.id in self._items:
             raise AlreadyExists(request.id)
         self._items[request.id] = request
+        self._next_id = max(self._next_id, request.id + 1)
 
     def get(self, request_id: int) -> CollabRequest | None:
         return self._items.get(request_id)
@@ -18,10 +28,27 @@ class InMemoryCollabRequestRepository:
     def update(self, request: CollabRequest) -> None:
         if request.id not in self._items:
             raise NotFoundInRepository(request.id)
+        self._store(request)
+
+    def _store(self, request: CollabRequest) -> None:
         self._items[request.id] = request  # same key: position preserved
         # emulates the DB trigger: accepting a request creates its project
         if request.status == RequestStatus.ACCEPTED and request.id not in self._project_ids:
             self._project_ids[request.id] = len(self._project_ids) + 1
+
+    def transition(
+        self,
+        request_id: int,
+        from_status: RequestStatus,
+        to_status: RequestStatus,
+        responded_at: datetime,
+    ) -> CollabRequest | None:
+        current = self._items.get(request_id)
+        if current is None or current.status != from_status:
+            return None
+        updated = replace(current, status=to_status, responded_at=responded_at)
+        self._store(updated)
+        return updated
 
     def find_project_id(self, request_id: int) -> int | None:
         return self._project_ids.get(request_id)

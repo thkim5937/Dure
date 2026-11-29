@@ -86,6 +86,70 @@ class CollabRequest:
     responded_at: datetime | None = None
 
 
+@dataclass(frozen=True)
+class NewCollabRequest:
+    """A validated request that has no id yet: the store assigns it."""
+
+    sender_business_id: int
+    receiver_business_id: int
+    source: RequestSource
+    collaboration_types: tuple[CollabType, ...]
+    post_id: int | None = None
+    message: str | None = None
+    match_id: int | None = None
+    preferred_period: str | None = None
+
+
+def draft_request(
+    sender_business_id: int,
+    receiver_business_id: int,
+    source: RequestSource,
+    collaboration_types: Sequence[CollabType],
+    post_id: int | None = None,
+    message: str | None = None,
+    match_id: int | None = None,
+    preferred_period: str | None = None,
+) -> NewCollabRequest:
+    if sender_business_id == receiver_business_id:
+        raise InvalidRequest("A business cannot send a request to itself")
+    if not collaboration_types or len(set(collaboration_types)) != len(collaboration_types):
+        raise InvalidRequest("collaboration_types needs at least one value, without duplicates")
+    if message is not None and len(message) > MESSAGE_MAX:
+        raise InvalidRequest(f"message must be at most {MESSAGE_MAX} characters")
+    if preferred_period is not None and len(preferred_period) > PREFERRED_PERIOD_MAX:
+        raise InvalidRequest(f"preferred_period must be at most {PREFERRED_PERIOD_MAX} characters")
+    if source == RequestSource.COLLAB_POST and post_id is None:
+        raise InvalidRequest("COLLAB_POST requests require post_id")
+    if source != RequestSource.COLLAB_POST and post_id is not None:
+        raise InvalidRequest(f"{source} requests must not have post_id")
+    return NewCollabRequest(
+        sender_business_id,
+        receiver_business_id,
+        source,
+        tuple(collaboration_types),
+        post_id=post_id,
+        message=message,
+        match_id=match_id,
+        preferred_period=preferred_period,
+    )
+
+
+def with_id(id: int, new: NewCollabRequest) -> CollabRequest:
+    """The stored form of a new request: pending, no response yet."""
+    return CollabRequest(
+        id=id,
+        sender_business_id=new.sender_business_id,
+        receiver_business_id=new.receiver_business_id,
+        source=new.source,
+        status=RequestStatus.PENDING,
+        post_id=new.post_id,
+        message=new.message,
+        match_id=new.match_id,
+        collaboration_types=new.collaboration_types,
+        preferred_period=new.preferred_period,
+    )
+
+
 def create_request(
     id: int,
     sender_business_id: int,
@@ -99,29 +163,18 @@ def create_request(
 ) -> CollabRequest:
     if isinstance(id, bool) or not isinstance(id, int) or id <= 0:
         raise InvalidRequest("id must be a positive integer")
-    if sender_business_id == receiver_business_id:
-        raise InvalidRequest("A business cannot send a request to itself")
-    if not collaboration_types or len(set(collaboration_types)) != len(collaboration_types):
-        raise InvalidRequest("collaboration_types needs at least one value, without duplicates")
-    if message is not None and len(message) > MESSAGE_MAX:
-        raise InvalidRequest(f"message must be at most {MESSAGE_MAX} characters")
-    if preferred_period is not None and len(preferred_period) > PREFERRED_PERIOD_MAX:
-        raise InvalidRequest(f"preferred_period must be at most {PREFERRED_PERIOD_MAX} characters")
-    if source == RequestSource.COLLAB_POST and post_id is None:
-        raise InvalidRequest("COLLAB_POST requests require post_id")
-    if source != RequestSource.COLLAB_POST and post_id is not None:
-        raise InvalidRequest(f"{source} requests must not have post_id")
-    return CollabRequest(
-        id=id,
-        sender_business_id=sender_business_id,
-        receiver_business_id=receiver_business_id,
-        source=source,
-        status=RequestStatus.PENDING,
-        post_id=post_id,
-        message=message,
-        match_id=match_id,
-        collaboration_types=tuple(collaboration_types),
-        preferred_period=preferred_period,
+    return with_id(
+        id,
+        draft_request(
+            sender_business_id,
+            receiver_business_id,
+            source,
+            collaboration_types,
+            post_id=post_id,
+            message=message,
+            match_id=match_id,
+            preferred_period=preferred_period,
+        ),
     )
 
 
