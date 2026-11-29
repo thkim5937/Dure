@@ -9,7 +9,7 @@ from app.domain.collab_request import (
     InvalidRequest,
     InvalidStateTransition,
 )
-from app.domain.repositories import NotFoundInRepository
+from app.domain.repositories import AlreadyExists, NotFoundInRepository
 
 _MAPPING: dict[type[Exception], tuple[ErrorCode, str]] = {
     Forbidden: (ErrorCode.AUTH_FORBIDDEN, "Not allowed."),
@@ -23,6 +23,7 @@ _MAPPING: dict[type[Exception], tuple[ErrorCode, str]] = {
     ),
     InvalidRequest: (ErrorCode.REQUEST_VALIDATION_FAILED, "Request validation failed."),
     NotFoundInRepository: (ErrorCode.NOT_FOUND, "Not found."),
+    AlreadyExists: (ErrorCode.REQUEST_INVALID_STATE, "Resource already exists."),
 }
 
 

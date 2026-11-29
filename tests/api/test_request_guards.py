@@ -131,3 +131,24 @@ def test_request_id_echo_and_replace(client):
     for bad in ("has space", "x" * 129, "bad/chars"):
         got = client.get("/me", headers={"X-Request-Id": bad}).headers["X-Request-Id"]
         assert got != bad and len(got) == 36
+
+
+def test_already_exists_maps_to_409_through_real_handler():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.domain_errors import register_domain_error_handlers
+    from app.core.errors import register_exception_handlers
+    from app.domain.repositories import AlreadyExists
+
+    app = FastAPI()
+    register_exception_handlers(app)
+    register_domain_error_handlers(app)
+
+    @app.get("/dup")
+    def dup():
+        raise AlreadyExists("uq_x")
+
+    r = TestClient(app, raise_server_exceptions=False).get("/dup")
+    assert r.status_code == 409
+    assert r.json()["error"]["code"] == "REQUEST_INVALID_STATE"
