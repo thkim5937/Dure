@@ -1,7 +1,9 @@
 """Repository interfaces for the domain layer. No infra, web or DB imports."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Protocol
 
 from app.domain.collab_request import (
@@ -10,7 +12,7 @@ from app.domain.collab_request import (
     NewCollabRequest,
     RequestStatus,
 )
-from app.domain.recommendation_v12 import PairHistory, ShopProfile
+from app.domain.recommendation_v12 import PairHistory, RecommendationItem, ShopProfile
 
 
 class AlreadyExists(DomainError):
@@ -88,4 +90,35 @@ class CandidateReader(Protocol):
 
     def load_candidates(self, searcher_id: int) -> tuple[list[ShopProfile], dict[int, PairHistory]]:
         """Verified businesses other than the searcher, plus history for those with any."""
+        ...
+
+
+@dataclass(frozen=True)
+class SnapshotEntry:
+    match_id: int
+    business_id: int
+    rank: int  # 1-based
+    score: Decimal  # 4 places
+    reason_codes: tuple[str, ...]
+    past_collaboration: bool
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    list_id: str
+    created_at: datetime
+    entries: tuple[SnapshotEntry, ...]  # rank order
+
+
+def score4(item: RecommendationItem) -> Decimal:
+    return Decimal(repr(item.internal.score4)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
+class RecommendationSnapshotRepository(Protocol):
+    def save(self, searcher_id: int, items: Sequence[RecommendationItem], model_version: str) -> Snapshot:
+        """Store items (already in rank order) as one list. Raises ValueError on zero items."""
+        ...
+
+    def latest(self, searcher_id: int) -> Snapshot | None:
+        """The searcher's most recently saved list, or None."""
         ...
