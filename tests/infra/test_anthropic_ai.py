@@ -74,7 +74,7 @@ def test_all_schemas_closed_without_length_limits(method):
     p, seen = make(ok(payloads[method]))
     call = {
         "msg": lambda: p.generate_request_message(SHOP, SHOP, ("x",)),
-        "ideas": lambda: p.generate_ideas("A", "B"),
+        "ideas": lambda: p.generate_ideas(SHOP, SHOP, ("x",), None),
         "content": lambda: p.generate_content(IDEA, "instagram"),
     }[method]
     call()
@@ -92,7 +92,7 @@ def test_per_request_timeout_equals_timeout_s():
 def test_parse_ideas_and_content():
     ideas = {"ideas": [{"title": f"t{i}", "description": "d", "expected_effect": "e"} for i in range(3)]}
     p, _ = make(ok(ideas))
-    assert p.generate_ideas("A", "B") == [IdeaDraft(f"t{i}", "d", "e") for i in range(3)]
+    assert p.generate_ideas(SHOP, SHOP, ("x",), None) == [IdeaDraft(f"t{i}", "d", "e") for i in range(3)]
     p, _ = make(ok({"title": "T", "body": "B", "hashtags": ["#a", "#b"]}))
     assert p.generate_content(IDEA, "blog") == ContentDraft("T", "B", ("#a", "#b"))
 
@@ -119,7 +119,7 @@ def test_bad_output_raises(i):
 def test_bad_output_for_ideas_and_content():
     p, _ = make(ok({"ideas": [{"title": "a"}]}))
     with pytest.raises(ProviderBadOutput):
-        p.generate_ideas("A", "B")
+        p.generate_ideas(SHOP, SHOP, ("x",), None)
     p, _ = make(ok({"title": "a", "body": "b"}))
     with pytest.raises(ProviderBadOutput):
         p.generate_content(IDEA, "blog")

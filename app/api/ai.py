@@ -13,29 +13,37 @@ from app.api.deps import (
     get_ai_provider,
     get_business_access_reader,
     get_candidate_reader,
+    get_collab_content_repository,
+    get_collab_project_repository,
     get_content_store,
-    get_demo_world,
     require_verified_business,
 )
 from app.core.errors import AppError, ErrorCode
 from app.core.schemas import AIGeneratedMeta, DataResponse
 from app.domain.ai import AIProvider, IdeaDraft, shop_summary_from_profile
-from app.domain.ai_gateway import AIGateway, validate_request_message
+from app.domain.ai_gateway import AIGateway, validate_ideas, validate_request_message
 from app.domain.auth import AuthenticatedOwner
 from app.domain.collab_request import CollabRequest, CollabType, RequestStatus
-from app.domain.repositories import VERIFIED, BusinessAccessReader, CandidateReader
+from app.domain.repositories import (
+    VERIFIED,
+    BusinessAccessReader,
+    CandidateReader,
+    CollabContentRepository,
+    CollabProjectRepository,
+    NewIdea,
+)
 from app.infra.memory.content_store import InMemoryContentStore
-from app.infra.memory.demo_world import DemoWorld
 
 router = APIRouter(tags=["ideas"])
 
 User = Annotated[AuthenticatedOwner, Depends(current_user)]
 Reader = Annotated[BusinessAccessReader, Depends(get_business_access_reader)]
-World = Annotated[DemoWorld, Depends(get_demo_world)]
 Candidates = Annotated[CandidateReader, Depends(get_candidate_reader)]
 Gateway = Annotated[AIGateway, Depends(get_ai_gateway)]
 Provider = Annotated[AIProvider, Depends(get_ai_provider)]
-Store = Annotated[InMemoryContentStore, Depends(get_content_store)]
+Contents = Annotated[CollabContentRepository, Depends(get_collab_content_repository)]
+Store = Annotated[InMemoryContentStore, Depends(get_content_store)]  # E-22 content only until M6-06
+Projects = Annotated[CollabProjectRepository, Depends(get_collab_project_repository)]
 # participant check first, then consent (E-19, E-22)
 Participant = Annotated[CollabRequest, Depends(collab_participant)]
 Consent = Depends(ai_consent)
@@ -112,20 +120,48 @@ def request_message(
 @router.post(
     "/v1/collab-requests/{id}/ideas", status_code=201, response_model=DataResponse[Ideas]
 )
-def create_ideas(req: Participant, world: World, ai: Provider, store: Store, _=Consent):
+def create_ideas(
+    req: Participant,
+    user: User,
+    candidates: Candidates,
+    gateway: Gateway,
+    ai: Provider,
+    projects: Projects,
+    contents: Contents,
+    _=Consent,
+):
     if req.status != RequestStatus.ACCEPTED:
         raise AppError(ErrorCode.REQUEST_INVALID_STATE, "Request is not accepted.")
-    drafts = ai.generate_ideas(world.names[req.sender_business_id], world.names[req.receiver_business_id])
-    saved = store.save_ideas(req.id, drafts)
-    return DataResponse(data=Ideas(ideas=[Idea(idea_id=i, **vars(d)) for i, d in saved.items()]))
+    if projects.get_by_request(req.id) is None:  # acceptance always creates one (DB trigger / memory repo)
+        raise AppError(ErrorCode.INTERNAL_ERROR, "Internal server error.")
+    sender, receiver = candidates.load_profile(req.sender_business_id), candidates.load_profile(req.receiver_business_id)
+    if sender is None or receiver is None:
+        raise AppError(ErrorCode.NOT_FOUND, "Business not found.")
+    s, r = shop_summary_from_profile(sender), shop_summary_from_profile(receiver)
+    types, message = tuple(str(t) for t in req.collaboration_types), req.message
+    drafts = gateway.call(
+        user_id=user.owner_id,
+        op_name="ideas",
+        fn=lambda timeout_s: ai.generate_ideas(s, r, types, message, timeout_s=timeout_s),
+        validate=validate_ideas,
+        input_chars=len(json.dumps([asdict(s), asdict(r), types, message], ensure_ascii=False)),
+    )
+    saved = contents.add_ideas(
+        req.id,
+        [NewIdea(d.title, f"{d.description}\n{d.expected_effect}") for d in drafts],
+        {"ai_generated": True, "op_name": "ideas"},
+    )
+    return DataResponse(
+        data=Ideas(ideas=[Idea(idea_id=i.id, title=d.title, description=d.description, expected_effect=d.expected_effect) for i, d in zip(saved, drafts, strict=True)])
+    )
 
 
 @router.post(
     "/v1/collab-requests/{id}/ideas/{idea_id}/select",
     response_model=DataResponse[IdeaSelected],
 )
-def select_idea(idea_id: Annotated[int, Path(ge=1)], req: Participant, store: Store):
-    if not store.select(req.id, idea_id):
+def select_idea(idea_id: Annotated[int, Path(ge=1)], req: Participant, contents: Contents):
+    if contents.select_idea(req.id, idea_id) is None:
         raise AppError(ErrorCode.NOT_FOUND, "Idea not found.")
     return DataResponse(data=IdeaSelected(idea_id=idea_id))
 
@@ -133,11 +169,11 @@ def select_idea(idea_id: Annotated[int, Path(ge=1)], req: Participant, store: St
 @router.post(
     "/v1/collab-requests/{id}/contents", status_code=201, response_model=DataResponse[GeneratedContent]
 )
-def create_content(body: ContentCreate, req: Participant, ai: Provider, store: Store, _=Consent):
-    idea: IdeaDraft | None = store.selected(req.id)
-    if idea is None:
+def create_content(body: ContentCreate, req: Participant, ai: Provider, contents: Contents, store: Store, _=Consent):
+    selected = contents.selected_idea(req.id)
+    if selected is None:
         raise AppError(ErrorCode.REQUEST_INVALID_STATE, "No idea selected.")
-    draft = ai.generate_content(idea, body.format)
+    draft = ai.generate_content(IdeaDraft(selected.title, selected.idea_text, ""), body.format)
     content_id = store.save_content(req.id, body.format, draft)
     return DataResponse(
         data=GeneratedContent(

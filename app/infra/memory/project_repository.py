@@ -14,6 +14,10 @@ class InMemoryCollabProjectRepository:
         self._by_request[request_id] = project
         return project
 
+    def ensure(self, request_id: int) -> Project:
+        """Idempotent: the project the DB trigger nook_begin_collab_on_acceptance creates, one per request."""
+        return self._by_request.get(request_id) or self.seed(request_id)
+
     def get_by_request(self, request_id: int) -> Project | None:
         return self._by_request.get(request_id)
 

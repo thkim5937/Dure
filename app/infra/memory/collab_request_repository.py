@@ -3,12 +3,13 @@ from datetime import datetime
 
 from app.domain.collab_request import CollabRequest, NewCollabRequest, RequestStatus, with_id
 from app.domain.repositories import AlreadyExists, NotFoundInRepository
+from app.infra.memory.project_repository import InMemoryCollabProjectRepository
 
 
 class InMemoryCollabRequestRepository:
-    def __init__(self) -> None:
+    def __init__(self, projects: InMemoryCollabProjectRepository | None = None) -> None:
         self._items: dict[int, CollabRequest] = {}  # dict keeps insertion order
-        self._project_ids: dict[int, int] = {}  # request_id -> project_id
+        self._projects = projects or InMemoryCollabProjectRepository()  # shared with get_collab_project_repository()
         self._next_id = 1  # first assigned id; add() with a higher id moves it past that id
 
     def create(self, new: NewCollabRequest) -> CollabRequest:
@@ -33,8 +34,8 @@ class InMemoryCollabRequestRepository:
     def _store(self, request: CollabRequest) -> None:
         self._items[request.id] = request  # same key: position preserved
         # emulates the DB trigger: accepting a request creates its project
-        if request.status == RequestStatus.ACCEPTED and request.id not in self._project_ids:
-            self._project_ids[request.id] = len(self._project_ids) + 1
+        if request.status == RequestStatus.ACCEPTED:
+            self._projects.ensure(request.id)
 
     def transition(
         self,
@@ -51,7 +52,8 @@ class InMemoryCollabRequestRepository:
         return updated
 
     def find_project_id(self, request_id: int) -> int | None:
-        return self._project_ids.get(request_id)
+        project = self._projects.get_by_request(request_id)
+        return None if project is None else project.id
 
     def list_sent(self, business_id: int) -> list[CollabRequest]:
         return [r for r in self._items.values() if r.sender_business_id == business_id]

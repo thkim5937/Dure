@@ -67,11 +67,23 @@ class AnthropicAIProvider:
         data = self._call(prompt, _MESSAGE_SCHEMA, timeout_s)
         return _str(data, "draft")
 
-    def generate_ideas(self, sender_name: str, receiver_name: str, *, timeout_s: float = 7.0) -> list[IdeaDraft]:
+    def generate_ideas(
+        self,
+        sender: ShopSummary,
+        receiver: ShopSummary,
+        collaboration_types: tuple[str, ...],
+        message: str | None,
+        *,
+        timeout_s: float = 7.0,
+    ) -> list[IdeaDraft]:
         prompt = (
-            f"'{sender_name}' 가게와 '{receiver_name}' 가게가 함께 할 수 있는 협업 아이디어를 정확히 3개 제안해 주세요. "
-            "각 아이디어는 title, description, expected_effect를 가집니다."
+            "두 가게가 함께 할 수 있는 협업 아이디어를 정확히 3개 제안해 주세요. 가게 이름은 쓰지 마세요.\n"
+            f"보내는 가게: {_describe(sender)}\n받는 가게: {_describe(receiver)}\n"
+            f"협업 유형: {', '.join(collaboration_types)}.\n"
         )
+        if message is not None:
+            prompt += f"요청 메시지: {sanitize_free_text(message)}\n"
+        prompt += "각 아이디어는 title, description, expected_effect를 가집니다."
         items = self._call(prompt, _IDEAS_SCHEMA, timeout_s).get("ideas")
         if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
             raise ProviderBadOutput("bad shape: ideas")

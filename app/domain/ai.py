@@ -94,7 +94,13 @@ class AIProvider(Protocol):
     ) -> str: ...
 
     def generate_ideas(
-        self, sender_name: str, receiver_name: str, *, timeout_s: float = 7.0
+        self,
+        sender: ShopSummary,
+        receiver: ShopSummary,
+        collaboration_types: tuple[str, ...],
+        message: str | None,
+        *,
+        timeout_s: float = 7.0,
     ) -> list[IdeaDraft]:
         """Exactly three ideas."""
         ...

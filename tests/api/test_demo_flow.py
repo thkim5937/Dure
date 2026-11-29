@@ -6,6 +6,8 @@ from app.api.deps import (
     get_authenticator,
     get_candidate_reader,
     get_clock,
+    get_collab_content_repository,
+    get_collab_project_repository,
     get_collab_repository,
     get_content_store,
     get_demo_world,
@@ -13,8 +15,10 @@ from app.api.deps import (
 )
 from app.domain.auth import AuthenticatedOwner, AuthenticationFailed
 from app.infra.memory.collab_request_repository import InMemoryCollabRequestRepository
+from app.infra.memory.content_repository import InMemoryCollabContentRepository
 from app.infra.memory.content_store import InMemoryContentStore
 from app.infra.memory.demo_world import DemoWorld
+from app.infra.memory.project_repository import InMemoryCollabProjectRepository
 from app.infra.memory.recommendation_store import InMemoryRecommendationStore
 from app.main import app
 from tests.api.test_collab_request_routes import NOW, NoHistoryCandidates
@@ -74,10 +78,14 @@ def _spec_path(path):
 @pytest.fixture
 def api():
     world = DemoWorld({1: ALICE, 3: BOB})
-    repo, content = InMemoryCollabRequestRepository(), InMemoryContentStore()
+    projects = InMemoryCollabProjectRepository()
+    repo, content = InMemoryCollabRequestRepository(projects), InMemoryContentStore()
     recs = InMemoryRecommendationStore(world, lambda: NOW)
     app.dependency_overrides[get_demo_world] = lambda: world
     app.dependency_overrides[get_collab_repository] = lambda: repo
+    ideas = InMemoryCollabContentRepository()
+    app.dependency_overrides[get_collab_project_repository] = lambda: projects
+    app.dependency_overrides[get_collab_content_repository] = lambda: ideas
     app.dependency_overrides[get_content_store] = lambda: content
     app.dependency_overrides[get_recommendation_store] = lambda: recs
     app.dependency_overrides[get_clock] = lambda: lambda: NOW

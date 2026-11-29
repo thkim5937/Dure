@@ -148,8 +148,13 @@ def ai_consent(user: Annotated[AuthenticatedOwner, Depends(current_user)]) -> Au
 
 
 @lru_cache
+def _memory_projects() -> InMemoryCollabProjectRepository:
+    return InMemoryCollabProjectRepository()
+
+
+@lru_cache
 def _memory_collab_repository() -> CollabRequestRepository:
-    return InMemoryCollabRequestRepository()  # process-wide, like the demo deploy
+    return InMemoryCollabRequestRepository(_memory_projects())  # process-wide, like the demo deploy
 
 
 def get_collab_repository() -> CollabRequestRepository:
@@ -172,11 +177,6 @@ def _memory_snapshots() -> RecommendationSnapshotRepository:
 @lru_cache
 def _memory_content() -> CollabContentRepository:
     return InMemoryCollabContentRepository()
-
-
-@lru_cache
-def _memory_projects() -> CollabProjectRepository:
-    return InMemoryCollabProjectRepository()
 
 
 def get_snapshot_repository() -> RecommendationSnapshotRepository:
