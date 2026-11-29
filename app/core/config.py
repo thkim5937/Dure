@@ -1,3 +1,6 @@
+from typing import Literal
+
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -6,10 +9,28 @@ class Settings(BaseSettings):
 
     APP_ENV: str = "local"
     DATABASE_URL: str | None = None  # unused for now
-    LLM_API_KEY: str | None = None
-    LLM_DAILY_CALL_LIMIT: int = 100
+    LLM_API_KEY: SecretStr | None = None  # read via .get_secret_value() at point of use
+    LLM_DAILY_CALL_LIMIT: int = 20  # TRD 8.1: demo daily AI limit is 20
     SUPABASE_URL: str | None = None
+    SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
+    AI_MODEL: str = "claude-haiku-5-5"
+    REPO_BACKEND: Literal["memory", "supabase"] = "memory"
+    AI_BACKEND: Literal["fake", "anthropic"] = "fake"
     SUPABASE_JWT_AUDIENCE: str = "authenticated"
+
+    @model_validator(mode="after")
+    def _require_backend_keys(self) -> "Settings":
+        missing = []
+        if self.REPO_BACKEND == "supabase":
+            if not self.SUPABASE_URL:
+                missing.append("SUPABASE_URL")
+            if self.SUPABASE_SERVICE_ROLE_KEY is None:
+                missing.append("SUPABASE_SERVICE_ROLE_KEY")
+        if self.AI_BACKEND == "anthropic" and self.LLM_API_KEY is None:
+            missing.append("LLM_API_KEY")
+        if missing:
+            raise ValueError("missing required setting(s) for selected backend: " + ", ".join(missing))
+        return self
 
     @property
     def supabase_issuer(self) -> str | None:
