@@ -1,5 +1,6 @@
 """Repository interfaces for the domain layer. No infra, web or DB imports."""
 
+from dataclasses import dataclass
 from typing import Protocol
 
 from app.domain.collab_request import CollabRequest, DomainError
@@ -41,3 +42,15 @@ class CollabRequestRepository(Protocol):
 
 class BusinessOwnership(Protocol):
     def owns(self, owner_id: str, business_id: int) -> bool: ...
+
+
+@dataclass(frozen=True)
+class BusinessAccess:
+    owner_id: str
+    verification_status: str
+
+
+class BusinessAccessReader(Protocol):
+    def get_business_access(self, business_id: int) -> BusinessAccess | None:
+        """Owner and verification status, or None if the business does not exist."""
+        ...

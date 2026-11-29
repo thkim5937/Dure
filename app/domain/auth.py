@@ -1,8 +1,8 @@
 """Authentication boundary. Pure logic: no web or database imports."""
 
 import uuid
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, field
+from typing import Any, Protocol
 
 from app.domain.collab_request import DomainError
 
@@ -15,6 +15,7 @@ class AuthenticationFailed(DomainError):
 class AuthenticatedOwner:
     owner_id: str
     business_id: str | None
+    app_metadata: dict[str, Any] = field(default_factory=dict)
 
 
 class Authenticator(Protocol):
@@ -26,6 +27,7 @@ class Authenticator(Protocol):
 @dataclass(frozen=True)
 class AuthenticatedUser:
     user_id: uuid.UUID
+    app_metadata: dict[str, Any] = field(default_factory=dict)
 
 
 class TokenError(Exception):

@@ -14,7 +14,7 @@ info:
 
 
     Common rules: base path /v1; Bearer JWT on every demo operation; success body `{ "data": ... }`;
-    error body `{ "error": { "code", "message", "details" } }` (schema `Error`); every demo response
+    error body `{ "error": { "code", "message", "details" } }` (schema `ErrorResponse`); every demo response
     carries an `X-Request-Id` header. Business, request, project, match and idea ids are int64; user ids
     are UUID strings. Scores are never exposed to clients. AI responses carry `ai_generated` and `disclosure`.
 
@@ -1019,7 +1019,7 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/ErrorResponse'
           examples:
             auth_forbidden:
               value:
@@ -1047,7 +1047,7 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/ErrorResponse'
           example:
             error:
               code: INTERNAL_ERROR
@@ -1061,7 +1061,7 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/ErrorResponse'
           example:
             error:
               code: AI_LIMIT_EXCEEDED
@@ -1075,7 +1075,7 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/ErrorResponse'
           example:
             error:
               code: AI_UNAVAILABLE
@@ -1089,19 +1089,18 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/ErrorResponse'
           example:
             error:
               code: AI_TIMEOUT
               message: AI service timed out.
               details: []
   schemas:
-    Error:
+    ErrorResponse:
       type: object
       required:
       - error
-      description: Error envelope used by the demo operations. Superset of ErrorResponse; merge them
-        once the application ErrorCode enum has the new codes.
+      description: Error envelope for every error response; its code enum mirrors the application ErrorCode.
       properties:
         error:
           type: object
@@ -1126,44 +1125,6 @@ components:
               - AI_UNAVAILABLE
               - AI_TIMEOUT
               - HTTP_ERROR
-            message:
-              type: string
-            details:
-              type: array
-              items:
-                type: object
-                properties:
-                  field:
-                    type: string
-                  message:
-                    type: string
-                  type:
-                    type: string
-              description: Field errors for REQUEST_VALIDATION_FAILED; otherwise empty.
-    ErrorResponse:
-      type: object
-      description: Legacy error envelope; its code enum mirrors the application ErrorCode.
-      required:
-      - error
-      properties:
-        error:
-          type: object
-          required:
-          - code
-          - message
-          - details
-          properties:
-            code:
-              type: string
-              enum:
-              - AUTH_REQUIRED
-              - AUTH_FORBIDDEN
-              - NOT_FOUND
-              - REQUEST_INVALID_STATE
-              - REQUEST_VALIDATION_FAILED
-              - INTERNAL_ERROR
-              - HTTP_ERROR
-              - RATE_LIMITED
             message:
               type: string
             details:

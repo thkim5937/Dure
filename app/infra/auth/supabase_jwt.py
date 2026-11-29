@@ -65,7 +65,11 @@ class SupabaseJwtVerifier:
             )
             if payload.get("role") != "authenticated" or payload.get("is_anonymous") is True:
                 raise TokenError(_GENERIC_MESSAGE)
-            return AuthenticatedUser(user_id=uuid.UUID(str(payload["sub"])))
+            meta = payload.get("app_metadata")
+            return AuthenticatedUser(
+                user_id=uuid.UUID(str(payload["sub"])),
+                app_metadata=meta if isinstance(meta, dict) else {},
+            )
         except TokenError:
             raise
         except (jwt.PyJWTError, ValueError, TypeError):

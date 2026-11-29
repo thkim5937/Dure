@@ -7,16 +7,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.request_id import RequestIdMiddleware
+
 logger = logging.getLogger(__name__)
 
 
 class ErrorCode(StrEnum):
     AUTH_REQUIRED = "AUTH_REQUIRED"
     AUTH_FORBIDDEN = "AUTH_FORBIDDEN"
+    BUSINESS_NOT_VERIFIED = "BUSINESS_NOT_VERIFIED"
+    CONSENT_REQUIRED = "CONSENT_REQUIRED"
     NOT_FOUND = "NOT_FOUND"
     REQUEST_INVALID_STATE = "REQUEST_INVALID_STATE"
     REQUEST_VALIDATION_FAILED = "REQUEST_VALIDATION_FAILED"
     RATE_LIMITED = "RATE_LIMITED"
+    AI_LIMIT_EXCEEDED = "AI_LIMIT_EXCEEDED"
+    AI_TIMEOUT = "AI_TIMEOUT"
+    AI_UNAVAILABLE = "AI_UNAVAILABLE"
     INTERNAL_ERROR = "INTERNAL_ERROR"
     HTTP_ERROR = "HTTP_ERROR"  # other framework HTTP errors; keeps original status
 
@@ -25,10 +32,15 @@ class ErrorCode(StrEnum):
 STATUS: dict[ErrorCode, int] = {
     ErrorCode.AUTH_REQUIRED: 401,
     ErrorCode.AUTH_FORBIDDEN: 403,
+    ErrorCode.BUSINESS_NOT_VERIFIED: 403,
+    ErrorCode.CONSENT_REQUIRED: 403,
     ErrorCode.NOT_FOUND: 404,
     ErrorCode.REQUEST_INVALID_STATE: 409,
     ErrorCode.REQUEST_VALIDATION_FAILED: 422,
     ErrorCode.RATE_LIMITED: 429,
+    ErrorCode.AI_LIMIT_EXCEEDED: 429,
+    ErrorCode.AI_TIMEOUT: 504,
+    ErrorCode.AI_UNAVAILABLE: 503,
     ErrorCode.INTERNAL_ERROR: 500,
 }
 
@@ -49,6 +61,8 @@ def _response(status: int, code: ErrorCode, message: str, details: list[Any] | N
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    app.add_middleware(RequestIdMiddleware)  # handlers and X-Request-Id always come together
+
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError):
         return _response(STATUS[exc.code], exc.code, exc.message, exc.details)
@@ -68,7 +82,10 @@ def register_exception_handlers(app: FastAPI) -> None:
         return _response(exc.status_code, code, str(exc.detail))
 
     @app.exception_handler(Exception)
-    async def _unhandled(_: Request, exc: Exception):
+    async def _unhandled(request: Request, exc: Exception):
         logger.exception("Unhandled exception", exc_info=exc)
         code = ErrorCode.INTERNAL_ERROR
-        return _response(STATUS[code], code, "Internal server error.")
+        res = _response(STATUS[code], code, "Internal server error.")
+        # The outermost 500 handler runs outside RequestIdMiddleware's send wrapper.
+        res.headers["X-Request-Id"] = getattr(request.state, "request_id", "")
+        return res

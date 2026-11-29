@@ -23,4 +23,6 @@ class SupabaseAuthenticator:
             user = self._verifier.verify(credentials)
         except TokenError:
             raise AuthenticationFailed("Authentication required.") from None
-        return AuthenticatedOwner(owner_id=str(user.user_id), business_id=None)
+        return AuthenticatedOwner(
+            owner_id=str(user.user_id), business_id=None, app_metadata=user.app_metadata
+        )
