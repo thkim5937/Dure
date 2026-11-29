@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     REPO_BACKEND: Literal["memory", "supabase"] = "memory"
     AI_BACKEND: Literal["fake", "anthropic"] = "fake"
     SUPABASE_JWT_AUDIENCE: str = "authenticated"
+    MEMORY_DEMO_OWNERS: str | None = None  # "business_id:user_uuid,..." (non-secret)
 
     @model_validator(mode="after")
     def _require_backend_keys(self) -> "Settings":
@@ -31,6 +32,13 @@ class Settings(BaseSettings):
         if missing:
             raise ValueError("missing required setting(s) for selected backend: " + ", ".join(missing))
         return self
+
+    def ensure_backends_implemented(self) -> None:
+        """Fail fast at startup for backends that are selected but not built yet."""
+        if self.REPO_BACKEND != "memory":
+            raise RuntimeError(f"REPO_BACKEND={self.REPO_BACKEND} is not implemented yet; use memory.")
+        if self.AI_BACKEND != "fake":
+            raise RuntimeError(f"AI_BACKEND={self.AI_BACKEND} is not implemented yet; use fake.")
 
     @property
     def supabase_issuer(self) -> str | None:

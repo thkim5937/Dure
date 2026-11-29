@@ -90,6 +90,7 @@ def body_validator(op):
 
 
 def make_handler(op, protected, validator):
+    body_required = resolve(op.get("requestBody", {})).get("required", False)
     responses = {code: resolve(r) for code, r in op["responses"].items()}
     success = next(c for c in sorted(responses) if c.startswith("2"))
     documented = sorted(responses)
@@ -113,7 +114,8 @@ def make_handler(op, protected, validator):
                 return respond(int(forced), response)
             return error(int(forced), "HTTP_ERROR", response.get("description", "Mock error."))
 
-        if validator is not None:
+        # an optional body that is absent is not validated
+        if validator is not None and (body_required or await request.body()):
             try:
                 payload = await request.json()
             except ValueError:

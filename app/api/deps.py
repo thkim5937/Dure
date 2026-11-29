@@ -8,7 +8,9 @@ from fastapi import Depends, Request
 
 from app.core.config import settings
 from app.core.errors import AppError, ErrorCode
+from app.domain.ai import AIProvider
 from app.domain.auth import AuthenticatedOwner, AuthenticationFailed, Authenticator
+from app.domain.collab_request import CollabRequest
 from app.domain.collab_request_service import Clock, CollabRequestService, utc_now
 from app.domain.repositories import (
     BusinessAccess,
@@ -19,11 +21,11 @@ from app.domain.repositories import (
 from app.infra.auth.not_configured import NotConfiguredAuthenticator
 from app.infra.auth.supabase_authenticator import SupabaseAuthenticator
 from app.infra.auth.supabase_jwt import JwksKeyProvider, SupabaseJwtVerifier
+from app.infra.fake_ai import FakeAIProvider
 from app.infra.memory.collab_request_repository import InMemoryCollabRequestRepository
-from app.infra.not_configured_ownership import (
-    NotConfiguredBusinessAccess,
-    NotConfiguredBusinessOwnership,
-)
+from app.infra.memory.content_store import InMemoryContentStore
+from app.infra.memory.demo_world import DemoWorld, parse_demo_owners
+from app.infra.memory.recommendation_store import InMemoryRecommendationStore
 
 
 def extract_credentials(request: Request) -> str | None:
@@ -66,14 +68,20 @@ CONSENT_KEY = "consents"  # assumption: TRD 4.6, finalize with M7-03 seed
 AI_CONSENT_ITEM = "ai_external_transfer"  # assumption: TRD 4.6, finalize with M7-03 seed
 
 
-def get_business_access_reader() -> BusinessAccessReader:
-    return NotConfiguredBusinessAccess()  # default-deny until a database adapter exists
+@lru_cache
+def get_demo_world() -> DemoWorld:
+    # ponytail: REPO_BACKEND=memory is the only implemented backend (checked at startup)
+    return DemoWorld(parse_demo_owners(settings.MEMORY_DEMO_OWNERS))
 
 
-def verified_business(
-    business_id: int,
-    user: Annotated[AuthenticatedOwner, Depends(current_user)],
-    reader: Annotated[BusinessAccessReader, Depends(get_business_access_reader)],
+def get_business_access_reader(
+    world: Annotated[DemoWorld, Depends(get_demo_world)],
+) -> BusinessAccessReader:
+    return world
+
+
+def require_verified_business(
+    reader: BusinessAccessReader, user: AuthenticatedOwner, business_id: int
 ) -> BusinessAccess:
     """PRD D-73 order: token -> exists (404) -> owner (403) -> verified (403)."""
     access = reader.get_business_access(business_id)
@@ -84,6 +92,14 @@ def verified_business(
     if access.verification_status != "verified":
         raise AppError(ErrorCode.BUSINESS_NOT_VERIFIED, "Business is not verified.")
     return access
+
+
+def verified_business(
+    business_id: int,
+    user: Annotated[AuthenticatedOwner, Depends(current_user)],
+    reader: Annotated[BusinessAccessReader, Depends(get_business_access_reader)],
+) -> BusinessAccess:
+    return require_verified_business(reader, user, business_id)
 
 
 def ai_consent(user: Annotated[AuthenticatedOwner, Depends(current_user)]) -> AuthenticatedOwner:
@@ -99,8 +115,40 @@ def get_collab_repository() -> CollabRequestRepository:
     return InMemoryCollabRequestRepository()
 
 
-def get_business_ownership() -> BusinessOwnership:
-    return NotConfiguredBusinessOwnership()  # denies every write until a database adapter exists
+def get_business_ownership(world: Annotated[DemoWorld, Depends(get_demo_world)]) -> BusinessOwnership:
+    return world
+
+
+@lru_cache
+def get_recommendation_store() -> InMemoryRecommendationStore:
+    return InMemoryRecommendationStore(get_demo_world(), utc_now)
+
+
+@lru_cache
+def get_content_store() -> InMemoryContentStore:
+    return InMemoryContentStore()
+
+
+def get_ai_provider() -> AIProvider:
+    return FakeAIProvider()  # AI_BACKEND=fake is the only implemented backend (checked at startup)
+
+
+def collab_participant(
+    id: int,
+    user: Annotated[AuthenticatedOwner, Depends(current_user)],
+    reader: Annotated[BusinessAccessReader, Depends(get_business_access_reader)],
+    repo: Annotated[CollabRequestRepository, Depends(get_collab_repository)],
+) -> CollabRequest:
+    """Request exists (404) -> caller owns its sender or receiver (403) -> that business verified."""
+    req = repo.get(id)
+    if req is None:
+        raise AppError(ErrorCode.NOT_FOUND, "Collaboration request not found.")
+    for business_id in (req.sender_business_id, req.receiver_business_id):
+        access = reader.get_business_access(business_id)
+        if access is not None and access.owner_id == user.owner_id:
+            require_verified_business(reader, user, business_id)
+            return req
+    raise AppError(ErrorCode.AUTH_FORBIDDEN, "Not a participant of this request.")
 
 
 def get_clock() -> Clock:

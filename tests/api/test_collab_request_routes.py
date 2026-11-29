@@ -336,7 +336,13 @@ def test_implemented_routes_exist_in_contract():
         if path.startswith(BASE)
         for m in item
     }
-    assert implemented == set(OPS.values())
+    # M1-05: new demo ops under the same prefix (E-19, E-21, E-22)
+    demo_ai_ops = {
+        ("POST", BASE + "/{id}/ideas"),
+        ("POST", BASE + "/{id}/ideas/{idea_id}/select"),
+        ("POST", BASE + "/{id}/contents"),
+    }
+    assert implemented == set(OPS.values()) | demo_ai_ops
     for method, path in implemented:
         assert method.lower() in SPEC["paths"][path]
 
