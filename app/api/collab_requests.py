@@ -74,8 +74,7 @@ def create(body: CollabRequestCreate, owner: Owner, service: Service):
 
 @router.post("/{id}/accept", response_model=DataResponse[CollabRequestAccepted])
 def accept(id: RequestId, owner: Owner, service: Service, body: EmptyBody | None = None):
-    r = service.accept(owner.owner_id, id)
-    project_id = service.find_project_id(r.id)
+    r, project_id = service.accept_with_project(owner.owner_id, id)
     return DataResponse(data=CollabRequestAccepted(**_responded(r), project_id=project_id))
 
 

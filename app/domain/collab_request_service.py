@@ -11,7 +11,9 @@ from app.domain.collab_request import (
     DuplicatePendingRequest,
     Forbidden,
     InvalidRequest,
+    InvalidStateTransition,
     RequestSource,
+    RequestStatus,
 )
 from app.domain.repositories import (
     VERIFIED,
@@ -86,7 +88,29 @@ class CollabRequestService:
         return self._repo.create(draft)
 
     def accept(self, owner_id: str, request_id: int) -> CollabRequest:
-        return self._respond(owner_id, request_id, cr.accept)
+        return self.accept_with_project(owner_id, request_id)[0]
+
+    def accept_with_project(self, owner_id: str, request_id: int) -> tuple[CollabRequest, int]:
+        """Accept a pending request; returns it with its project id (made by the DB trigger).
+
+        service_role bypasses the DB guard trigger, so the pending-only check is the
+        conditional `transition` below: a double or racing accept succeeds only once.
+        """
+        request = self._load(request_id)
+        self._require_owner(owner_id, request.receiver_business_id)
+        receiver = self._access.get_business_access(request.receiver_business_id)
+        if receiver is None or receiver.verification_status != VERIFIED:
+            raise AppError(ErrorCode.BUSINESS_NOT_VERIFIED, "Business is not verified.")
+        updated = self._repo.transition(
+            request_id, RequestStatus.PENDING, RequestStatus.ACCEPTED, responded_at=self._clock()
+        )
+        if updated is None:
+            self._load(request_id)  # vanished meanwhile -> 404
+            raise InvalidStateTransition("Request is no longer pending")
+        project_id = self._repo.find_project_id(request_id)
+        if project_id is None:
+            raise AppError(ErrorCode.INTERNAL_ERROR, "Internal server error.")
+        return updated, project_id
 
     def reject(self, owner_id: str, request_id: int) -> CollabRequest:
         return self._respond(owner_id, request_id, cr.reject)
