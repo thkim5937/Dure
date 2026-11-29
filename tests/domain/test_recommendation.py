@@ -1,144 +1,302 @@
-import json
+"""Recommendation v1.2 list builder: eligibility, exclusion, tiers, ordering, top-3, reasons.
+
+The answer-sheet fixture (D-88) is loaded read-only and never edited to match code.
+"""
+
+import dataclasses
 from pathlib import Path
 
 import pytest
+import yaml
 
-from app.domain.business import Business
-from app.domain.recommendation import (
-    BONUS_OPEN_TO_COLLAB,
-    WEIGHT_CUSTOMERS,
-    WEIGHT_MOOD,
-    WEIGHT_QUIET_HOURS,
-    ReasonCode,
+from app.domain import recommendation as public_entry
+from app.domain.recommendation_v12 import (
+    PairHistory,
+    ShopProfile,
+    rank_candidates,
+    reason_codes,
     recommend,
+    score,
 )
 
-R = ReasonCode
-SAMPLE = Path(__file__).parents[2] / "data" / "samples" / "businesses.sample.json"
+SHEET = yaml.safe_load(
+    (Path(__file__).parent / "fixtures" / "recommendation_v1_2_answer_sheet.yaml").read_text(
+        encoding="utf-8"
+    )
+)
+W, C = SHEET["worlds"], SHEET["components"]
 
 
-def biz(id, category="b", customers=(), quiet=(), mood=()):
-    return Business(
-        id=id,
-        business_name=f"shop{id}",
-        category=category,
-        target_customers=frozenset(customers),
-        slow_times=frozenset(quiet),
-        mood_tags=frozenset(mood),
+def P(d: dict) -> ShopProfile:
+    return ShopProfile(
+        id=d["id"],
+        category=d["category"],
+        target_customers=frozenset(d.get("target_customers", [])),
+        mood_tags=frozenset(d.get("mood_tags", [])),
+        photo_mood=d.get("photo_mood"),
+        hot_times=frozenset(d.get("hot_times", [])),
+        district=d["district"],
+        collab_types=frozenset(d.get("collab_types", [])),
+        open_post=bool(d.get("open_post", False)),
     )
 
 
-TARGET = biz(1, category="a", customers="xy", quiet=["q1"], mood=["m1"])
-
-FULL = biz(2, customers="xy", quiet=["q1"], mood=["m1"])  # 0.35 + 0.25 + 0.25
-HALF_CUSTOMERS_3 = biz(3, "c", customers="x")  # 0.35 * 0.5
-HALF_CUSTOMERS_4 = biz(4, "c", customers="x")  # tie with 3
-MOOD_ONLY = biz(5, mood=["m1"])  # 0.25
-QUIET_ONLY = biz(6, quiet=["q1"])  # 0.25
-NO_OVERLAP = biz(7, customers="z", quiet=["q2"], mood=["m2"])
-SAME_INDUSTRY = biz(8, "a", customers="xy", quiet=["q1"], mood=["m1"])
-ALL = [FULL, HALF_CUSTOMERS_3, HALF_CUSTOMERS_4, MOOD_ONLY, QUIET_ONLY, NO_OVERLAP, SAME_INDUSTRY]
+def H(d: dict) -> PairHistory:
+    return PairHistory(tuple(r["status"] for r in d.get("requests", [])), d.get("project"))
 
 
-def test_ranking_scores_and_tie_by_id():
-    recs = recommend(TARGET, ALL, limit=10)
-    assert [r.business_id for r in recs] == [2, 5, 6, 3, 4]
-    assert [r.score for r in recs] == pytest.approx([0.85, 0.25, 0.25, 0.175, 0.175])
-    assert 0.85 == pytest.approx(WEIGHT_CUSTOMERS + WEIGHT_MOOD + WEIGHT_QUIET_HOURS)
+V1_SEARCHER = P(W["V1"]["searcher"])
+V1_RAW = {d["id"]: d for d in W["V1"]["candidates"]}
+V1 = {i: P(d) for i, d in V1_RAW.items()}
+V1_HIST = {i: H(d) for i, d in V1_RAW.items()}
+SEED_SEARCHER = P(W["SEED_demo"]["searcher"])
+SEED_RAW = {d["id"]: d for d in W["SEED_demo"]["candidates"]}
+SEED = {i: P(d) for i, d in SEED_RAW.items()}
+SEED_HIST = {i: H(d) for i, d in SEED_RAW.items()}
+
+
+def ids(items):
+    return [i.business_id for i in items]
+
+
+def shop(id, **kw):
+    base = {
+        "category": "bakery",
+        "target_customers": frozenset({"20s"}),
+        "mood_tags": frozenset({"warm"}),
+        "photo_mood": None,
+        "hot_times": frozenset({"weekend_morning"}),
+        "district": "d",
+        "collab_types": frozenset(),
+        "open_post": False,
+    }
+    return ShopProfile(id=id, **{**base, **kw})
+
+
+# ---- mapped from the v0 tests (same intent where one exists) ----------------------------
+
+
+def test_ranking_by_score_and_tie_by_id():  # v0 test_ranking_scores_and_tie_by_id
+    s = shop(1, category="flower")
+    strong = shop(2)
+    weak = [shop(4, target_customers=frozenset({"x"})), shop(3, target_customers=frozenset({"x"}))]
+    out = rank_candidates(s, [*weak, strong])
+    assert ids(out) == [2, 3, 4]  # best score first; equal scores -> lower id first
+    assert out[1].internal.score4 == out[2].internal.score4 < out[0].internal.score4
 
 
 def test_input_order_does_not_matter():
-    assert recommend(TARGET, ALL, limit=10) == recommend(TARGET, reversed(ALL), limit=10)
+    pool = list(V1.values())
+    a = recommend(V1_SEARCHER, pool, V1_HIST)
+    b = recommend(V1_SEARCHER, reversed(pool), V1_HIST)
+    assert a == b
 
 
-def test_limit():
-    assert [r.business_id for r in recommend(TARGET, ALL, limit=2)] == [2, 5]
-    assert [r.business_id for r in recommend(TARGET, ALL)] == [2, 5, 6, 3, 4]  # default 5
+def test_list_is_cut_to_three():  # v0 test_limit
+    out = recommend(V1_SEARCHER, V1.values(), V1_HIST)
+    assert len(out.items) == 3
+    assert len(rank_candidates(V1_SEARCHER, V1.values(), V1_HIST)) == 7
 
 
 @pytest.mark.parametrize("limit", [0, -1])
-def test_limit_below_one_raises(limit):
-    with pytest.raises(ValueError):
-        recommend(TARGET, ALL, limit=limit)
+def test_no_caller_supplied_limit(limit):  # v0 test_limit_below_one_raises: limit is now fixed
+    with pytest.raises(TypeError):
+        recommend(V1_SEARCHER, V1.values(), V1_HIST, limit=limit)
 
 
 def test_empty_candidates():
-    assert recommend(TARGET, []) == []
+    out = recommend(V1_SEARCHER, [])
+    assert out.items == () and out.empty_reason == "no_eligible_candidates"
 
 
-def test_exclude_ids():
-    recs = recommend(TARGET, ALL, limit=10, exclude_ids={2, 5})
-    assert [r.business_id for r in recs] == [6, 3, 4]
+def test_pending_request_excluded_either_direction():  # v0 test_exclude_ids
+    s, c = shop(1), shop(2)
+    for status in ("pending",):
+        out = recommend(s, [c], {2: PairHistory((status,))})
+        assert out.items == () and out.empty_reason == "no_eligible_candidates"
+    assert ids(recommend(s, [c], {2: PairHistory(("cancelled",))}).items) == [2]
 
 
-def test_zero_score_dropped():
-    assert recommend(TARGET, [NO_OVERLAP]) == []
+def test_low_score_is_still_shown_with_general_fit():  # v0 test_zero_score_dropped (superseded)
+    out = recommend(V1_SEARCHER, [V1[105]], V1_HIST)
+    assert ids(out.items) == [105] and out.items[0].reason_codes == ("general_fit",)
 
 
 def test_reasons_and_fixed_order():
-    by_id = {r.business_id: r.reasons for r in recommend(TARGET, ALL, limit=10)}
-    assert by_id[2] == (R.CUSTOMER_OVERLAP, R.MOOD_SIMILAR, R.QUIET_HOURS_OVERLAP)
-    assert by_id[3] == (R.CUSTOMER_OVERLAP,)
-    assert by_id[5] == (R.MOOD_SIMILAR,)
-    assert by_id[6] == (R.QUIET_HOURS_OVERLAP,)
-    two = biz(9, customers="x", quiet=["q1"])
-    assert recommend(TARGET, [two])[0].reasons == (R.CUSTOMER_OVERLAP, R.QUIET_HOURS_OVERLAP)
-    two = biz(9, customers="x", mood=["m1"])
-    assert recommend(TARGET, [two])[0].reasons == (R.CUSTOMER_OVERLAP, R.MOOD_SIMILAR)
+    r = score(V1_SEARCHER, V1[109])
+    assert reason_codes(r) == (
+        "customer_overlap", "hot_time_overlap", "same_district", "mood_similar", "category_fit",
+    )  # fmt: skip
 
 
 def test_every_recommendation_has_a_reason():
-    assert all(r.reasons for r in recommend(TARGET, ALL, limit=10, open_post_ids={3, 7}))
+    out = rank_candidates(V1_SEARCHER, V1.values(), V1_HIST)
+    assert all(i.reason_codes for i in out)
 
 
-def test_open_to_collab_bonus_changes_ranking_and_adds_reason():
-    recs = recommend(TARGET, ALL, limit=10, open_post_ids={3})
-    assert [r.business_id for r in recs] == [2, 3, 5, 6, 4]
-    third = recs[1]
-    assert third.score == pytest.approx(0.175 + BONUS_OPEN_TO_COLLAB)
-    assert third.reasons == (R.CUSTOMER_OVERLAP, R.OPEN_TO_COLLAB)
+def test_open_post_bonus_changes_ranking():  # v0 open_to_collab bonus
+    s = V1_SEARCHER
+    plain = dataclasses.replace(V1[106], open_post=False)
+    assert score(s, plain).score4 < score(s, V1[106]).score4
+    assert ids(rank_candidates(s, [V1[102], plain]))[0] == 102
+    assert ids(rank_candidates(s, [V1[102], V1[106]]))[0] == 106
 
 
-def test_open_to_collab_cannot_rescue_zero_overlap():
-    assert recommend(TARGET, [NO_OVERLAP], open_post_ids={7}) == []
+def test_open_post_bonus_is_capped():  # v0 test_open_to_collab_cannot_rescue_zero_overlap
+    c = P(W["V2_cap"]["candidates"][0])
+    assert score(V1_SEARCHER, c).score4 == 1.0
 
 
-def test_same_industry_never_appears_even_if_best():
-    recs = recommend(TARGET, ALL, limit=10, open_post_ids={8})
-    assert 8 not in [r.business_id for r in recs]
+def test_same_category_candidate_appears_with_half_category_score():
+    """Replaced per D-57/D-67 (2026-11-23): same-category exclusion was abolished; same-category pairs score s_cat = 0.5 and may be shown."""
+    assert ids(recommend(V1_SEARCHER, [V1[106]], V1_HIST).items) == [106]
+    assert score(V1_SEARCHER, V1[106]).s_cat == 0.5
 
 
-def test_target_itself_never_appears():
-    twin = biz(1, "b", customers="xy", quiet=["q1"], mood=["m1"])  # same id, other industry
-    assert recommend(TARGET, [twin, FULL]) == recommend(TARGET, [FULL])
-    assert recommend(TARGET, [TARGET]) == []
+def test_searcher_itself_never_appears():
+    twin = dataclasses.replace(V1_SEARCHER, category="flower")
+    assert recommend(V1_SEARCHER, [twin, V1[101]]).items[0].business_id == 101
+    assert ids(recommend(V1_SEARCHER, [V1_SEARCHER]).items) == []
 
 
-def _load_sample():
-    shops = json.loads(SAMPLE.read_text(encoding="utf-8"))["businesses"]
-    return [
-        Business(
-            id=s["id"],
-            business_name=s["business_name"],
-            category=s["category"],
-            target_customers=frozenset(s["target_customers"]),
-            slow_times=frozenset(s["slow_times"]),
-            mood_tags=frozenset(s["mood_tags"]),
-        )
-        for s in shops
-    ]
+def test_pool_invariants_for_every_searcher():  # v0 test_sample_dataset_all_targets
+    pool = {**V1, **{k + 1000: dataclasses.replace(v, id=k + 1000) for k, v in SEED.items()}}
+    for s in pool.values():
+        out = recommend(s, pool.values())
+        got = ids(out.items)
+        assert len(got) <= 3 and s.id not in got
+        assert all(i.reason_codes for i in out.items)
+        assert out == recommend(s, pool.values())
+        keys = [(-i.internal.score4, i.business_id) for i in out.items]
+        assert keys == sorted(keys)
 
 
-def test_sample_dataset_all_targets():
-    shops = _load_sample()
-    assert len(shops) == 22
-    category = {s.id: s.category for s in shops}
-    for target in shops:
-        recs = recommend(target, shops)
-        assert len(recs) <= 5
-        ids = [r.business_id for r in recs]
-        assert target.id not in ids
-        assert all(category[i] != target.category for i in ids)
-        assert recs == sorted(recs, key=lambda r: (-r.score, r.business_id))
-        assert all(r.reasons for r in recs)
-        assert recs == recommend(target, shops)
+# ---- eligibility / tiers (new in v1.2) --------------------------------------------------
+
+
+def test_searcher_missing_fields_in_order():
+    s = dataclasses.replace(V1_SEARCHER, category="", hot_times=frozenset(), district="")
+    out = recommend(s, V1.values(), V1_HIST)
+    assert out.items == () and out.empty_reason == "profile_incomplete"
+    assert out.missing_fields == ("category", "hot_times", "district")
+
+
+def test_in_progress_project_excluded_completed_not():
+    s, c = shop(1), shop(2)
+    assert recommend(s, [c], {2: PairHistory(project_status="in_progress")}).items == ()
+    assert ids(recommend(s, [c], {2: PairHistory(project_status="completed")}).items) == [2]
+
+
+def test_rejected_and_accepted_are_deprioritized_only_accepted_is_past_collab():
+    s = shop(1)
+    cs = [shop(2), shop(3), shop(4)]
+    h = {2: PairHistory(("rejected",)), 3: PairHistory(("accepted",))}
+    out = rank_candidates(s, cs, h)
+    assert ids(out) == [4, 2, 3]
+    assert [i.past_collaboration for i in out] == [False, False, True]
+
+
+# ---- answer sheet -----------------------------------------------------------------------
+
+
+def test_v1_exclusions():
+    got = ids(rank_candidates(V1_SEARCHER, V1.values(), V1_HIST))
+    for ex in (100, 107, 108, 110, 111):
+        assert ex not in got
+
+
+def test_v1_full_order_and_top3():
+    full = rank_candidates(V1_SEARCHER, V1.values(), V1_HIST)
+    assert ids(full) == W["V1"]["expected_full_order"]
+    assert ids(recommend(V1_SEARCHER, V1.values(), V1_HIST).items) == W["V1"]["expected_top3"]
+
+
+def test_v1_deprioritized_and_past_collaboration():
+    full = {i.business_id: i for i in rank_candidates(V1_SEARCHER, V1.values(), V1_HIST)}
+    assert {i for i, x in full.items() if x.internal.deprioritized} == {104, 109}
+    order = ids(list(full.values()))
+    assert order.index(109) < order.index(104)
+    assert {i for i, x in full.items() if x.past_collaboration} == {109}
+
+
+def test_v1_reason_codes_match_sheet():
+    full = {i.business_id: i for i in rank_candidates(V1_SEARCHER, V1.values(), V1_HIST)}
+    for i, item in full.items():
+        assert list(item.reason_codes) == V1_RAW[i]["expected"]["reason_codes"], i
+
+
+def test_v1_tie_102_before_103():
+    order = ids(rank_candidates(V1_SEARCHER, V1.values(), V1_HIST))
+    assert order.index(102) < order.index(103)
+
+
+def test_v2_cap():
+    cand = W["V2_cap"]["candidates"][0]
+    out = recommend(V1_SEARCHER, [P(cand)], {cand["id"]: H(cand)})
+    assert ids(out.items) == W["V2_cap"]["expected_top3"]
+    assert list(out.items[0].reason_codes) == cand["expected"]["reason_codes"]
+
+
+def test_v3_under_three():
+    w = W["V3_under_three"]
+    out = recommend(V1_SEARCHER, [V1[i] for i in w["candidates_from_V1"]], V1_HIST)
+    assert ids(out.items) == w["expected_top3"]
+
+
+def test_v4_none_eligible():
+    w = W["V4_none_eligible"]
+    out = recommend(V1_SEARCHER, [V1[i] for i in w["candidates_from_V1"]], V1_HIST)
+    assert ids(out.items) == [] and out.empty_reason == w["expected_empty_reason"]
+
+
+def test_v5_searcher_incomplete():
+    w = W["V5_searcher_incomplete"]
+    s = dataclasses.replace(V1_SEARCHER, hot_times=frozenset())
+    out = recommend(s, [V1[i] for i in w["candidates_from_V1"]], V1_HIST)
+    assert ids(out.items) == [] and out.empty_reason == w["expected_empty_reason"]
+    assert list(out.missing_fields) == w["expected_missing_fields"]
+
+
+def test_v6_full_tie_orders_by_id():
+    w = W["V6_full_tie"]
+    cs = [dataclasses.replace(V1[105], id=i) for i in w["input_ids"]]
+    assert w["input_ids"] == [302, 301]
+    assert ids(recommend(V1_SEARCHER, cs).items) == w["expected_top3"]
+
+
+def test_seed_demo():
+    w = W["SEED_demo"]
+    full = rank_candidates(SEED_SEARCHER, SEED.values(), SEED_HIST)
+    assert ids(full) == w["expected_full_order"]
+    assert 3 not in ids(full)
+    out = recommend(SEED_SEARCHER, SEED.values(), SEED_HIST)
+    assert ids(out.items) == w["expected_top3"]
+    for item in out.items:
+        assert list(item.reason_codes) == SEED_RAW[item.business_id]["expected"]["reason_codes"]
+
+
+def test_c4_c5_c9_boundary_reasons():
+    a = shop(1, target_customers=frozenset(C["C4_cust_boundary"]["a"]))
+    b = shop(2, target_customers=frozenset(C["C4_cust_boundary"]["b"]))
+    assert C["C4_cust_boundary"]["reason"] in reason_codes(score(a, b))
+    a = shop(1, hot_times=frozenset(C["C5_hot_boundary"]["a"]))
+    b = shop(2, hot_times=frozenset(C["C5_hot_boundary"]["b"]))
+    assert C["C5_hot_boundary"]["reason"] in reason_codes(score(a, b))
+    m = C["C9_mood_boundary"]
+    a = shop(1, mood_tags=frozenset(m["chips"]))
+    b = shop(2, photo_mood=m["photo_mood"])
+    assert m["reason"] in reason_codes(score(a, b))
+
+
+@pytest.mark.parametrize("case", C["C6_cat"], ids=lambda c: "-".join(c["pair"]))
+def test_c6_category_reason(case):
+    a, b = shop(1, category=case["pair"][0]), shop(2, category=case["pair"][1])
+    codes = reason_codes(score(a, b))
+    if case["reason"] is None:
+        assert "category_fit" not in codes
+    else:
+        assert case["reason"] in codes
+
+
+def test_public_entry_is_v12():
+    assert public_entry.recommend is recommend
