@@ -5,7 +5,7 @@ class FakeAIProvider:
     """Deterministic Korean sample text. Inputs are ignored: nothing is sent, stored or logged."""
 
     def generate_request_message(
-        self, sender_name, receiver_name, collaboration_types, *, timeout_s: float = 7.0
+        self, sender, receiver, collaboration_types, *, timeout_s: float = 7.0
     ) -> str:
         return "안녕하세요! 가까운 가게끼리 함께 이벤트를 해보면 좋을 것 같아 연락드려요."
 

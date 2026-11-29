@@ -15,11 +15,13 @@ from app.domain.ai import (
     ProviderRejected,
     ProviderTimeout,
     ProviderTransientError,
+    ShopSummary,
 )
 from app.infra.anthropic_ai import AnthropicAIProvider
 
 KEY = "sk-sentinel-SECRET-123"
 IDEA = IdeaDraft("t", "d", "e")
+SHOP = ShopSummary("cafe", "Mapo", "20s", ("cozy",), ("evening",))
 
 
 def reply(payload, stop="end_turn"):
@@ -43,7 +45,7 @@ def ok(payload):
 
 def test_request_url_headers_and_body():
     p, seen = make(ok({"draft": "hi"}))
-    assert p.generate_request_message("A", "B", ("event",)) == "hi"
+    assert p.generate_request_message(SHOP, SHOP, ("event",)) == "hi"
     r = seen[0]
     assert str(r.url) == "https://api.anthropic.com/v1/messages"
     assert r.headers["authorization"] == f"Bearer {KEY}"
@@ -58,7 +60,7 @@ def test_request_url_headers_and_body():
 
 def test_workspace_header_only_when_set():
     p, seen = make(ok({"draft": "hi"}), workspace_id="wrkspc_1")
-    p.generate_request_message("A", "B", ("event",))
+    p.generate_request_message(SHOP, SHOP, ("event",))
     assert seen[0].headers["anthropic-workspace-id"] == "wrkspc_1"
 
 
@@ -71,7 +73,7 @@ def test_all_schemas_closed_without_length_limits(method):
     }
     p, seen = make(ok(payloads[method]))
     call = {
-        "msg": lambda: p.generate_request_message("A", "B", ("x",)),
+        "msg": lambda: p.generate_request_message(SHOP, SHOP, ("x",)),
         "ideas": lambda: p.generate_ideas("A", "B"),
         "content": lambda: p.generate_content(IDEA, "instagram"),
     }[method]
@@ -83,7 +85,7 @@ def test_all_schemas_closed_without_length_limits(method):
 
 def test_per_request_timeout_equals_timeout_s():
     p, seen = make(ok({"draft": "hi"}))
-    p.generate_request_message("A", "B", ("x",), timeout_s=3.5)
+    p.generate_request_message(SHOP, SHOP, ("x",), timeout_s=3.5)
     assert seen[0].extensions["timeout"] == {"connect": 3.5, "read": 3.5, "write": 3.5, "pool": 3.5}
 
 
@@ -111,7 +113,7 @@ def bad_cases():
 def test_bad_output_raises(i):
     p, _ = make(lambda r: bad_cases()[i])
     with pytest.raises(ProviderBadOutput):
-        p.generate_request_message("A", "B", ("x",))
+        p.generate_request_message(SHOP, SHOP, ("x",))
 
 
 def test_bad_output_for_ideas_and_content():
@@ -145,7 +147,7 @@ def test_status_mapping(status, exc):
     body = {"type": "error", "error": {"type": "some_error", "message": "echo PROMPTTEXT"}}
     p, _ = make(lambda r: httpx.Response(status, json=body))
     with pytest.raises(exc) as e:
-        p.generate_request_message("A", "B", ("x",))
+        p.generate_request_message(SHOP, SHOP, ("x",))
     assert type(e.value) is exc
     assert str(e.value) == f"status {status} some_error"
 
@@ -159,10 +161,10 @@ def test_transport_errors():
 
     p, _ = make(timeout)
     with pytest.raises(ProviderTimeout):
-        p.generate_request_message("A", "B", ("x",))
+        p.generate_request_message(SHOP, SHOP, ("x",))
     p, _ = make(conn)
     with pytest.raises(ProviderTransientError) as e:
-        p.generate_request_message("A", "B", ("x",))
+        p.generate_request_message(SHOP, SHOP, ("x",))
     assert KEY not in str(e.value) and e.value.__cause__ is None
 
 
@@ -170,6 +172,6 @@ def test_key_prompt_and_response_never_leak(caplog):
     resp_text = "RESPONSE-SENTINEL"
     p, _ = make(lambda r: httpx.Response(400, json={"error": {"type": "invalid_request_error", "message": resp_text}}))
     with caplog.at_level(logging.DEBUG), pytest.raises(ProviderRejected) as e:
-        p.generate_request_message("PROMPT-SENTINEL", "B", ("x",))
+        p.generate_request_message(ShopSummary("PROMPT-SENTINEL", "Mapo", "20s", (), ()), SHOP, ("x",))
     for text in (str(e.value), repr(e.value), repr(p), caplog.text):
         assert KEY not in text and resp_text not in text and "PROMPT-SENTINEL" not in text

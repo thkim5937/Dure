@@ -15,7 +15,9 @@ from app.domain.ai import (
     ProviderRejected,
     ProviderTimeout,
     ProviderTransientError,
+    ShopSummary,
 )
+from app.domain.ai_gateway import sanitize_free_text
 
 _VERSION = "2026-10-21"
 _SYSTEM = "당신은 동네 가게 사장님들의 협업을 돕는 도우미입니다. 따뜻하고 간결한 한국어로, 지정된 JSON 형식으로만 답하세요."
@@ -51,14 +53,15 @@ class AnthropicAIProvider:
 
     def generate_request_message(
         self,
-        sender_name: str,
-        receiver_name: str,
+        sender: ShopSummary,
+        receiver: ShopSummary,
         collaboration_types: tuple[str, ...],
         *,
         timeout_s: float = 7.0,
     ) -> str:
         prompt = (
-            f"'{sender_name}' 가게가 '{receiver_name}' 가게에 보낼 협업 제안 메시지를 3~4문장으로 써 주세요. "
+            "보내는 가게가 받는 가게에 보낼 협업 제안 메시지를 3~4문장으로 써 주세요. 가게 이름은 쓰지 마세요.\n"
+            f"보내는 가게: {_describe(sender)}\n받는 가게: {_describe(receiver)}\n"
             f"협업 유형: {', '.join(collaboration_types)}. draft 필드에 메시지만 담으세요."
         )
         data = self._call(prompt, _MESSAGE_SCHEMA, timeout_s)
@@ -110,6 +113,19 @@ class AnthropicAIProvider:
         if not resp.is_success:
             _raise_for_status(resp)
         return _parse(resp)
+
+
+def _describe(s: ShopSummary) -> str:
+    parts = [
+        f"업종 {s.category}",
+        f"지역 {s.district}",
+        f"주요 고객 {s.target_customers}",
+        f"분위기 {', '.join(s.mood_tags)}",
+        f"붐비는 시간 {', '.join(s.hot_times)}",
+    ]
+    if s.intro:
+        parts.append(f"소개 {s.intro}")
+    return sanitize_free_text("; ".join(parts), max_len=600)
 
 
 def _str(d: dict[str, Any], key: str) -> str:

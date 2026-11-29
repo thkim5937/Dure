@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Protocol
 
+from app.domain.recommendation_v12 import ShopProfile
+
 
 @dataclass(frozen=True)
 class IdeaDraft:
@@ -28,6 +30,18 @@ class ShopSummary:
     mood_tags: tuple[str, ...]
     hot_times: tuple[str, ...]
     intro: str | None = None
+
+
+def shop_summary_from_profile(profile: ShopProfile) -> ShopSummary:
+    """Copy only the allowlisted fields. ShopProfile has no intro today; use one if it ever carries it."""
+    return ShopSummary(
+        category=profile.category,
+        district=profile.district,
+        target_customers=", ".join(sorted(profile.target_customers)),
+        mood_tags=tuple(sorted(profile.mood_tags)),
+        hot_times=tuple(sorted(profile.hot_times)),
+        intro=getattr(profile, "intro", None),
+    )
 
 
 # Raised by real providers (M6-02+). The gateway maps them to the AI* errors below.
@@ -72,8 +86,8 @@ class AIOutputInvalid(Exception):
 class AIProvider(Protocol):
     def generate_request_message(
         self,
-        sender_name: str,
-        receiver_name: str,
+        sender: ShopSummary,
+        receiver: ShopSummary,
         collaboration_types: tuple[str, ...],
         *,
         timeout_s: float = 7.0,

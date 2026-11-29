@@ -1,3 +1,5 @@
+import json
+from dataclasses import asdict
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path
@@ -7,18 +9,21 @@ from app.api.deps import (
     ai_consent,
     collab_participant,
     current_user,
+    get_ai_gateway,
     get_ai_provider,
     get_business_access_reader,
+    get_candidate_reader,
     get_content_store,
     get_demo_world,
     require_verified_business,
 )
 from app.core.errors import AppError, ErrorCode
 from app.core.schemas import AIGeneratedMeta, DataResponse
-from app.domain.ai import AIProvider, IdeaDraft
+from app.domain.ai import AIProvider, IdeaDraft, shop_summary_from_profile
+from app.domain.ai_gateway import AIGateway, validate_request_message
 from app.domain.auth import AuthenticatedOwner
 from app.domain.collab_request import CollabRequest, CollabType, RequestStatus
-from app.domain.repositories import BusinessAccessReader
+from app.domain.repositories import VERIFIED, BusinessAccessReader, CandidateReader
 from app.infra.memory.content_store import InMemoryContentStore
 from app.infra.memory.demo_world import DemoWorld
 
@@ -27,6 +32,8 @@ router = APIRouter(tags=["ideas"])
 User = Annotated[AuthenticatedOwner, Depends(current_user)]
 Reader = Annotated[BusinessAccessReader, Depends(get_business_access_reader)]
 World = Annotated[DemoWorld, Depends(get_demo_world)]
+Candidates = Annotated[CandidateReader, Depends(get_candidate_reader)]
+Gateway = Annotated[AIGateway, Depends(get_ai_gateway)]
 Provider = Annotated[AIProvider, Depends(get_ai_provider)]
 Store = Annotated[InMemoryContentStore, Depends(get_content_store)]
 # participant check first, then consent (E-19, E-22)
@@ -79,14 +86,25 @@ class GeneratedContent(AIGeneratedMeta):
 
 
 @router.post("/v1/ai/request-message", response_model=DataResponse[RequestMessageDraft])
-def request_message(body: RequestMessageCreate, user: User, reader: Reader, world: World, ai: Provider):
+def request_message(
+    body: RequestMessageCreate, user: User, reader: Reader, candidates: Candidates, gateway: Gateway, ai: Provider
+):
     require_verified_business(reader, user, body.sender_business_id)
     ai_consent(user)
-    receiver = body.receiver_business_id
-    if reader.get_business_access(receiver) is None:
+    # Receiver missing or not verified -> 404 (assumption, same as E-13 step 5)
+    access = reader.get_business_access(body.receiver_business_id)
+    receiver = candidates.load_profile(body.receiver_business_id)
+    sender = candidates.load_profile(body.sender_business_id)
+    if access is None or access.verification_status != VERIFIED or receiver is None or sender is None:
         raise AppError(ErrorCode.NOT_FOUND, "Business not found.")
-    draft = ai.generate_request_message(
-        world.names[body.sender_business_id], world.names[receiver], tuple(body.collaboration_types)
+    s, r = shop_summary_from_profile(sender), shop_summary_from_profile(receiver)
+    types = tuple(body.collaboration_types)
+    draft = gateway.call(
+        user_id=user.owner_id,
+        op_name="request_message",
+        fn=lambda timeout_s: ai.generate_request_message(s, r, types, timeout_s=timeout_s),
+        validate=validate_request_message,
+        input_chars=len(json.dumps([asdict(s), asdict(r), types], ensure_ascii=False)),
     )
     return DataResponse(data=RequestMessageDraft(draft=draft))
 
