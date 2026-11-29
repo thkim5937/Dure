@@ -1,5 +1,6 @@
 """Auth plug-in points. Routers get the caller ONLY via `current_owner`."""
 
+import time
 from functools import lru_cache
 from typing import Annotated
 
@@ -9,6 +10,7 @@ from pydantic import SecretStr
 from app.core.config import settings
 from app.core.errors import AppError, ErrorCode
 from app.domain.ai import AIProvider
+from app.domain.ai_gateway import AIGateway, DailyCallLimiter
 from app.domain.auth import AuthenticatedOwner, AuthenticationFailed, Authenticator
 from app.domain.collab_request import CollabRequest
 from app.domain.collab_request_service import Clock, CollabRequestService, utc_now
@@ -196,6 +198,11 @@ def get_recommendation_store() -> InMemoryRecommendationStore:
 @lru_cache
 def get_content_store() -> InMemoryContentStore:
     return InMemoryContentStore()
+
+
+@lru_cache
+def get_ai_gateway() -> AIGateway:
+    return AIGateway(DailyCallLimiter(settings.LLM_DAILY_CALL_LIMIT, utc_now), time.monotonic)
 
 
 def get_ai_provider() -> AIProvider:

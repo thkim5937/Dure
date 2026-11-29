@@ -18,13 +18,65 @@ class ContentDraft:
     hashtags: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class ShopSummary:
+    """The only shop data allowed to reach an AI provider (D-30, D-69). No names or identifiers."""
+
+    category: str
+    district: str
+    target_customers: str
+    mood_tags: tuple[str, ...]
+    hot_times: tuple[str, ...]
+    intro: str | None = None
+
+
+# Raised by real providers (M6-02+). The gateway maps them to the AI* errors below.
+class ProviderTimeout(Exception): ...
+
+
+class ProviderTransientError(Exception):
+    """Provider 5xx or network failure."""
+
+
+class ProviderRateLimited(Exception):
+    """Provider 429 or billing/credit limit."""
+
+
+class AILimitExceeded(Exception):
+    def __init__(self, limit: int):
+        super().__init__("AI daily limit exceeded")
+        self.limit = limit
+
+
+class AITimeout(Exception): ...
+
+
+class AIUnavailable(Exception): ...
+
+
+class AIOutputInvalid(Exception):
+    def __init__(self, op_name: str, cause_type: str):
+        super().__init__("AI output invalid")
+        self.op_name = op_name
+        self.cause_type = cause_type
+
+
 class AIProvider(Protocol):
     def generate_request_message(
-        self, sender_name: str, receiver_name: str, collaboration_types: tuple[str, ...]
+        self,
+        sender_name: str,
+        receiver_name: str,
+        collaboration_types: tuple[str, ...],
+        *,
+        timeout_s: float = 7.0,
     ) -> str: ...
 
-    def generate_ideas(self, sender_name: str, receiver_name: str) -> list[IdeaDraft]:
+    def generate_ideas(
+        self, sender_name: str, receiver_name: str, *, timeout_s: float = 7.0
+    ) -> list[IdeaDraft]:
         """Exactly three ideas."""
         ...
 
-    def generate_content(self, idea: IdeaDraft, format: str) -> ContentDraft: ...
+    def generate_content(
+        self, idea: IdeaDraft, format: str, *, timeout_s: float = 7.0
+    ) -> ContentDraft: ...
