@@ -7,6 +7,9 @@ import { useSession } from '@/state/session';
 
 type MyBusiness = { id: number; name: string };
 
+// 상세 화면에서 고른 협업 대상. match_id는 E-13(source ai_recommendation)에 필요해요.
+export type RequestTarget = { businessId: number; matchId: number; businessName: string };
+
 type DemoFlowValue = {
   myBusiness: MyBusiness | null;
   myBusinessLoading: boolean;
@@ -15,6 +18,8 @@ type DemoFlowValue = {
   recommendationsLoading: boolean;
   recommendationsError: ApiError | null;
   loadRecommendations: () => Promise<void>;
+  requestTarget: RequestTarget | null;
+  setRequestTarget: (t: RequestTarget | null) => void;
   // 이후 단계(요청 보내기/수락)에서 채울 자리예요. 지금은 쓰지 않아요.
   currentRequestId: number | null;
   currentProjectId: number | null;
@@ -31,6 +36,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
   const [recommendations, setRecommendations] = useState<RecommendationSnapshot | null>(null);
   const [recommendationsLoading, setRecommendationsLoading] = useState(false);
   const [recommendationsError, setRecommendationsError] = useState<ApiError | null>(null);
+  const [requestTarget, setRequestTarget] = useState<RequestTarget | null>(null);
   const inflight = useRef(false);
 
   // 로그인하면 내 가게를 읽고, 로그아웃(또는 계정 변경)하면 전부 비워요.
@@ -44,6 +50,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
     setMyBusinessLoading(userId !== null);
     setRecommendations(null);
     setRecommendationsError(null);
+    setRequestTarget(null);
   }
   useEffect(() => {
     if (!userId) return;
@@ -103,10 +110,12 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       recommendationsLoading,
       recommendationsError,
       loadRecommendations,
+      requestTarget,
+      setRequestTarget,
       currentRequestId: null,
       currentProjectId: null,
     }),
-    [myBusiness, myBusinessLoading, myBusinessError, recommendations, recommendationsLoading, recommendationsError, loadRecommendations],
+    [myBusiness, myBusinessLoading, myBusinessError, recommendations, recommendationsLoading, recommendationsError, loadRecommendations, requestTarget],
   );
   return <DemoFlowContext.Provider value={value}>{children}</DemoFlowContext.Provider>;
 }
