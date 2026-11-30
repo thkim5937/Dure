@@ -1,12 +1,18 @@
 import '../global.css';
+import { useEffect } from 'react';
 import { Platform, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AppProvider } from '@/state/AppContext';
 import { SessionProvider } from '@/state/session';
 import { ToastHost } from '@/components/ui';
+import { runApiSelfCheck } from '@/lib/apiSelfCheck';
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (process.env.EXPO_PUBLIC_API_SELFCHECK === '1') runApiSelfCheck();
+  }, []);
+
   return (
     <SessionProvider>
       <AppProvider>
