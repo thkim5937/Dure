@@ -98,7 +98,7 @@ def _supabase() -> bool:
 @lru_cache
 def _client_for(url: str, service_key: str) -> SupabaseRestClient:
     # One client (one connection pool) per process; building it makes no network call.
-    return SupabaseRestClient(url, SecretStr(service_key))
+    return SupabaseRestClient(url.rstrip("/") + "/rest/v1", SecretStr(service_key))  # PostgREST base
 
 
 def get_supabase_client() -> SupabaseRestClient:

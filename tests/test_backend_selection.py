@@ -194,3 +194,19 @@ def test_anthropic_without_key_still_fails_fast(monkeypatch):
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     with pytest.raises(ValidationError, match="LLM_API_KEY"):
         Settings(_env_file=None, AI_BACKEND="anthropic")
+
+
+def test_supabase_client_uses_rest_v1_base(supabase, monkeypatch):
+    # SUPABASE_URL is the bare project URL (auth derives /auth/v1 from it); REST needs /rest/v1.
+    paths = []
+
+    def handle(self, request):
+        paths.append(request.url.path)
+        return httpx.Response(200, json=[], request=request)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", handle)
+    for url in ("https://x.test", "https://x.test/"):
+        deps._client_for.cache_clear()
+        monkeypatch.setattr(settings, "SUPABASE_URL", url)
+        SupabaseBusinessOwnership(deps.get_supabase_client()).get_business_access(101)
+    assert paths == ["/rest/v1/business_profiles"] * 2
