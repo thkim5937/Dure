@@ -307,3 +307,52 @@ def test_supabase_mode_create_reaches_201_and_insert_has_no_id(monkeypatch):
     assert res.json()["data"] == {"request_id": 9, "status": "pending"}
     assert len(inserts) == 1 and "id" not in inserts[0]
     assert inserts[0]["match_id"] == 31
+
+
+def test_supabase_pending_pair_unique_violation_is_409(monkeypatch):
+    """A racing duplicate pending request: the DB unique index (23505) on the POST becomes 409."""
+    world = DemoWorld()
+    posts = []
+
+    def handler(req):
+        table_name = req.url.path.rsplit("/", 1)[-1]
+        if req.method == "POST":
+            assert table_name == "collab_requests"
+            posts.append(req)
+            return httpx.Response(
+                409,
+                json={
+                    "code": "23505",
+                    "message": 'duplicate key value violates unique constraint "uq_pending_pair"',
+                    "details": "Key already exists.",
+                },
+            )
+        assert req.method == "GET"
+        if table_name == "business_profiles":
+            f = req.url.params["id"]
+            ids = [int(f[3:])] if f.startswith("eq.") else [i for i in world.ids if i != int(f[4:])]
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": i, "owner_id": owner(i), "verification_status": "verified",
+                        "category": world.profiles[i].category, "target_customers": [], "mood_tags": [],
+                        "hot_times": [], "district": world.districts[i],
+                    }
+                    for i in ids
+                ],
+            )
+        return httpx.Response(200, json=[])  # no pending request visible: the race is lost at INSERT time
+
+    client = SupabaseRestClient(
+        "https://x.test/rest/v1", SecretStr("dummy"), transport=httpx.MockTransport(handler)
+    )
+    monkeypatch.setattr(settings, "REPO_BACKEND", "supabase")
+    monkeypatch.setattr(deps, "get_supabase_client", lambda: client)
+    app.dependency_overrides[deps.get_authenticator] = lambda: Auth(owner(1))
+    try:
+        res = TestClient(app, raise_server_exceptions=False).post(URL, json=body(), headers=HDR)
+    finally:
+        app.dependency_overrides.clear()
+    assert_error(res, 409, "REQUEST_INVALID_STATE")
+    assert len(posts) == 1

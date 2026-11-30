@@ -257,3 +257,17 @@ def test_supabase_empty_patch_then_accepted_row_is_409(monkeypatch):
 
     res = _supabase_accept(monkeypatch, handler)
     assert_error(res, 409, "REQUEST_INVALID_STATE")
+
+
+def test_accept_creates_exactly_one_project(api):
+    from app.infra.memory.project_repository import InMemoryCollabProjectRepository
+
+    projects = InMemoryCollabProjectRepository()
+    use_repo(api, InMemoryCollabRequestRepository(projects))
+    rid = api.create()
+    first = accept(api, rid)
+    assert first.status_code == 200, first.text
+    assert isinstance(first.json()["data"]["project_id"], int)
+    assert_error(accept(api, rid), 409, "REQUEST_INVALID_STATE")
+    assert [p.request_id for p in projects._by_request.values()] == [rid]
+    assert projects.get_by_request(rid).id == first.json()["data"]["project_id"]

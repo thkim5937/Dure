@@ -155,3 +155,24 @@ def test_supabase_mode_caption_saved_as_copy_then_conditional_stage_patch(env):
     assert patch.url.path.endswith("/collab_projects")
     assert patch.url.params["stage"] == "in.(planning,idea_ready)"
     assert project_fake.rows[0]["stage"] == "content_ready"
+
+
+def test_supabase_mode_no_selected_idea_409(env):
+    use_stub(env)
+    content_fake, project_fake = FakePostgrest(), FakePostgrest()
+    project_fake.rows.append({"id": 1, "request_id": env.accepted, "status": "in_progress", "stage": "planning"})
+
+    def client(fake):
+        return SupabaseRestClient("https://x.test/rest/v1", SecretStr("dummy"), transport=fake.transport())
+
+    app.dependency_overrides[deps.get_collab_content_repository] = lambda: SupabaseCollabContentRepository(
+        client(content_fake)
+    )
+    app.dependency_overrides[deps.get_collab_project_repository] = lambda: SupabaseCollabProjectRepository(
+        client(project_fake)
+    )
+
+    err(post(env), 409, "REQUEST_INVALID_STATE")
+    assert [c for c in content_fake.calls if c.method == "POST"] == []
+    assert [c for c in project_fake.calls if c.method == "PATCH"] == []
+    assert env.provider.calls == [] and project_fake.rows[0]["stage"] == "planning"
