@@ -1,5 +1,10 @@
 """M7-05: operator accept script. No network: HTTP via MockTransport, REST lookup monkeypatched."""
 
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -81,3 +86,16 @@ def test_409_exits_1_with_error_code(env, capsys):
     body = {"error": {"code": "REQUEST_INVALID_STATE", "message": "Not pending.", "details": []}}
     code, _, err = run(capsys, [], lambda r: httpx.Response(409, json=body))
     assert code == 1 and "409" in err and "REQUEST_INVALID_STATE" in err
+
+
+def test_runs_as_file_from_repo_root_without_pythonpath():
+    """Operator invocation: plain file run, cwd = repo root, no PYTHONPATH (pytest's sys.path must not help)."""
+    root = Path(__file__).resolve().parents[2]
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    proc = subprocess.run(
+        [sys.executable, "tools/accept_request.py", "--help"],
+        cwd=root, env=env, capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert "ModuleNotFoundError" not in proc.stderr
+    assert proc.returncode == 0
+    assert "usage" in proc.stdout.lower()

@@ -22,9 +22,17 @@ The token is never printed or logged by this script.
 import argparse
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
 import httpx
+
+# Running a file puts tools/ (not the repo root) on sys.path; make `app` importable.
+_ROOT = str(Path(__file__).resolve().parents[1])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+import app  # noqa: F401  # side-effect free; fails fast if the repo root is not importable
 
 DEFAULT_API_BASE = "https://dure.onrender.com"
 TOKEN_ENV = "NOOK_RECEIVER_TOKEN"
