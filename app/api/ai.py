@@ -160,9 +160,13 @@ def create_ideas(
     "/v1/collab-requests/{id}/ideas/{idea_id}/select",
     response_model=DataResponse[IdeaSelected],
 )
-def select_idea(idea_id: Annotated[int, Path(ge=1)], req: Participant, contents: Contents):
+def select_idea(idea_id: Annotated[int, Path(ge=1)], req: Participant, contents: Contents, projects: Projects):
     if contents.select_idea(req.id, idea_id) is None:
         raise AppError(ErrorCode.NOT_FOUND, "Idea not found.")
+    # BR-REQ-32: raise to idea_ready, never lower (a no-op at or above target)
+    if projects.get_by_request(req.id) is None or projects.advance_stage(req.id, "idea_ready") is None:
+        raise AppError(ErrorCode.INTERNAL_ERROR, "Internal error.")
+    # response is the contract's idea_ready even when the stored stage is already content_ready
     return DataResponse(data=IdeaSelected(idea_id=idea_id))
 
 
