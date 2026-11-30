@@ -5,6 +5,7 @@ import { router, type Href } from 'expo-router';
 import { useApp } from '@/state/AppContext';
 import { ConfirmModal, Screen, Txt } from '@/components/ui';
 import { resetTo } from '@/lib/nav';
+import { useSession } from '@/state/session';
 
 function Section({ label }: { label: string }) {
   return (
@@ -42,15 +43,16 @@ function Row({
 
 export default function Settings() {
   const { update, toast, resetAll } = useApp();
+  const { signOut } = useSession();
   const [logoutOpen, setLogoutOpen] = useState(false);
   const go = (href: Href) => () => router.push(href);
   const soon = (what: string) => () => toast(`${what}은 다음 버전에서 열려요`);
 
-  const logout = () => {
-    // TODO: 로그아웃 API
+  const logout = async () => {
     setLogoutOpen(false);
+    await signOut();
     resetAll();
-    resetTo('/signup');
+    resetTo('/');
     toast('로그아웃했어요');
   };
 

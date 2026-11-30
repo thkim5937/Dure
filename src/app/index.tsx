@@ -1,11 +1,19 @@
 // 01 스플래시
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CtaBar, Placeholder, Txt } from '@/components/ui';
+import { resetTo } from '@/lib/nav';
+import { useSession } from '@/state/session';
 
 export default function Splash() {
   const insets = useSafeAreaInsets();
+  const { session, loading } = useSession();
+  useEffect(() => {
+    if (session) resetTo('/home');
+  }, [session]);
+  if (loading || session) return null;
   return (
     <View className="flex-1 bg-white" style={{ paddingTop: insets.top }}>
       <View className="flex-1 items-center justify-center gap-5 px-5">
