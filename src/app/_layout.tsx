@@ -5,6 +5,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AppProvider } from '@/state/AppContext';
 import { SessionProvider } from '@/state/session';
+import { DemoFlowProvider } from '@/state/demoFlow';
 import { ToastHost } from '@/components/ui';
 import { runApiSelfCheck } from '@/lib/apiSelfCheck';
 
@@ -15,6 +16,7 @@ export default function RootLayout() {
 
   return (
     <SessionProvider>
+      <DemoFlowProvider>
       <AppProvider>
         {/* 웹으로 열었을 때는 휴대폰 폭으로 가운데에 보여줘요 */}
         <View
@@ -29,6 +31,7 @@ export default function RootLayout() {
         </View>
         <StatusBar style="dark" />
       </AppProvider>
+      </DemoFlowProvider>
     </SessionProvider>
   );
 }
