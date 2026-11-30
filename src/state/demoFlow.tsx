@@ -10,6 +10,18 @@ type MyBusiness = { id: number; name: string };
 // 상세 화면에서 고른 협업 대상. match_id는 E-13(source ai_recommendation)에 필요해요.
 export type RequestTarget = { businessId: number; matchId: number; businessName: string };
 
+// E-18 초안은 대상 가게별로 한 번만 받아요 (AI 호출 한도: 사용자당 하루 20회).
+export type RequestDraft = { draft: string; disclosure: string };
+
+// E-13 성공 후 요청 완료 화면이 보여줄 값
+export type CurrentRequest = {
+  requestId: number;
+  status: 'pending';
+  businessId: number;
+  businessName: string;
+  collaborationTypeLabel: string;
+};
+
 type DemoFlowValue = {
   myBusiness: MyBusiness | null;
   myBusinessLoading: boolean;
@@ -20,6 +32,10 @@ type DemoFlowValue = {
   loadRecommendations: () => Promise<void>;
   requestTarget: RequestTarget | null;
   setRequestTarget: (t: RequestTarget | null) => void;
+  drafts: Record<number, RequestDraft>; // key: 받는 가게 businessId
+  setDraft: (businessId: number, d: RequestDraft) => void;
+  currentRequest: CurrentRequest | null;
+  setCurrentRequest: (r: CurrentRequest | null) => void;
   // 이후 단계(요청 보내기/수락)에서 채울 자리예요. 지금은 쓰지 않아요.
   currentRequestId: number | null;
   currentProjectId: number | null;
@@ -37,6 +53,12 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
   const [recommendationsLoading, setRecommendationsLoading] = useState(false);
   const [recommendationsError, setRecommendationsError] = useState<ApiError | null>(null);
   const [requestTarget, setRequestTarget] = useState<RequestTarget | null>(null);
+  const [drafts, setDrafts] = useState<Record<number, RequestDraft>>({});
+  const [currentRequest, setCurrentRequest] = useState<CurrentRequest | null>(null);
+  const setDraft = useCallback(
+    (businessId: number, d: RequestDraft) => setDrafts((m) => ({ ...m, [businessId]: d })),
+    [],
+  );
   const inflight = useRef(false);
 
   // 로그인하면 내 가게를 읽고, 로그아웃(또는 계정 변경)하면 전부 비워요.
@@ -51,6 +73,8 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
     setRecommendations(null);
     setRecommendationsError(null);
     setRequestTarget(null);
+    setDrafts({});
+    setCurrentRequest(null);
   }
   useEffect(() => {
     if (!userId) return;
@@ -112,10 +136,26 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       loadRecommendations,
       requestTarget,
       setRequestTarget,
-      currentRequestId: null,
+      drafts,
+      setDraft,
+      currentRequest,
+      setCurrentRequest,
+      currentRequestId: currentRequest?.requestId ?? null,
       currentProjectId: null,
     }),
-    [myBusiness, myBusinessLoading, myBusinessError, recommendations, recommendationsLoading, recommendationsError, loadRecommendations, requestTarget],
+    [
+      myBusiness,
+      myBusinessLoading,
+      myBusinessError,
+      recommendations,
+      recommendationsLoading,
+      recommendationsError,
+      loadRecommendations,
+      requestTarget,
+      drafts,
+      setDraft,
+      currentRequest,
+    ],
   );
   return <DemoFlowContext.Provider value={value}>{children}</DemoFlowContext.Provider>;
 }
