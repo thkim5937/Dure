@@ -36,7 +36,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       session,
       loading,
       signOut: async () => {
-        await supabase.auth.signOut();
+        // local: 네트워크와 무관하게 이 기기의 저장 세션을 지워요 (global은 오류 시 세션이 남아요)
+        await supabase.auth.signOut({ scope: 'local' });
+        setSession(null); // SIGNED_OUT 이벤트를 기다리지 않고 바로 비워요
       },
     }),
     [session, loading],
