@@ -110,7 +110,7 @@ ON CONFLICT (request_id) DO NOTHING;
 INSERT INTO public.collab_contents
   (collab_request_id, content_type, asset_format, creation_mode, title, idea_text, marketing_copy, hashtags,
    is_selected, ai_metadata, editable_payload)
-SELECT r.id, v.content_type, v.asset_format, 'ai', v.title, v.idea_text, v.marketing_copy, v.hashtags,
+SELECT r.id, v.content_type, v.asset_format, 'ai', v.title, v.idea_text, v.marketing_copy, COALESCE(v.hashtags, '{}'::text[]),
        v.is_selected, '{"seed": "nook-demo"}'::jsonb, '{}'::jsonb
 FROM (
   SELECT id FROM public.collab_requests

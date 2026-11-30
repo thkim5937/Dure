@@ -44,3 +44,4 @@ def test_owner_uuids_present():
 
 def test_single_transaction():
     assert SQL.count("\nBEGIN;") == 1 and SQL.count("\nCOMMIT;") == 1
+    assert "COALESCE(v.hashtags, '{}'::text[])" in SQL
