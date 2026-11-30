@@ -7,6 +7,7 @@
 -- Source of values: tests/domain/fixtures/recommendation_v1_2_answer_sheet.yaml (SEED_demo). collab_types has no DB column and is omitted.
 
 BEGIN;
+-- >>> SEED BODY START
 
 -- Guard: refuse to run if ids 101..110 already hold real (non-seed) businesses.
 DO $$
@@ -158,6 +159,7 @@ FROM (VALUES
 ) AS v(event_name, district, event_type, description, start_date, end_date, source_url)
 WHERE NOT EXISTS (SELECT 1 FROM public.external_events e WHERE e.source_url = v.source_url);
 
+-- <<< SEED BODY END
 COMMIT;
 
 -- Checks (read-only). Expected: 10 / 10; 1 / 1 / 4 / 2; 3.
