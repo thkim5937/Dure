@@ -1,8 +1,12 @@
 // 14 홍보 콘텐츠 아이디어: 게시물 · 스토리 · 문구
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp, type ContentTab } from '@/state/AppContext';
+import { useDemoFlow } from '@/state/demoFlow';
+import { ApiError, userMessage } from '@/lib/api';
+import { createContent } from '@/lib/endpoints';
 import {
   COUPON_LINK,
   HASHTAG_OPTIONS,
@@ -104,7 +108,116 @@ function CaptionTab({ onCopy }: { onCopy: () => void }) {
   );
 }
 
+// 서버 모드: 선택된 아이디어가 있는 요청이 있을 때. post 형식만 E-22로 받아요 (요청당 한 번, 보관·저장).
+function ServerContent({ requestId }: { requestId: number }) {
+  const { toast } = useApp();
+  const { contentByRequest, setContent } = useDemoFlow();
+  const cached = contentByRequest[requestId];
+  const [loading, setLoading] = useState(!cached);
+  const [conflict, setConflict] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const busy = useRef(false); // 더블 탭/중복 호출 방지
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const fetchContent = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const r = await createContent(requestId, 'post');
+      if (__DEV__) console.log(`[content] E-22 status=201 chars=${r.body.length} cached=no requestId=null`);
+      setContent(requestId, r); // 성공했을 때만 보관해요
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      if (__DEV__) {
+        console.log(`[content] E-22 status=${status} chars=0 cached=no requestId=${(e instanceof ApiError && e.requestId) || null}`);
+      }
+      if (alive.current) {
+        if (status === 409) setConflict(true);
+        else {
+          setFailed(true);
+          toast(userMessage(e));
+        }
+      }
+    } finally {
+      busy.current = false;
+      if (alive.current) setLoading(false);
+    }
+  };
+
+  const retry = () => {
+    if (busy.current) return;
+    setLoading(true);
+    setConflict(false);
+    setFailed(false);
+    void fetchContent();
+  };
+
+  // 처음 들어올 때 한 번만 불러와요. 보관된 값이 있으면 다시 부르지 않아요.
+  const attempted = useRef(false);
+  useEffect(() => {
+    if (attempted.current) return;
+    attempted.current = true;
+    if (cached) {
+      if (__DEV__) console.log(`[content] E-22 status=- chars=${cached.body.length} cached=yes requestId=null`);
+      return;
+    }
+    // 상태 변경은 모두 await 뒤에서 일어나요 (loading은 true로 시작). ideas.tsx와 같은 패턴이에요.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void fetchContent();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const text = cached ? `${cached.body}\n${cached.hashtags.join(' ')}` : '';
+  const copy = async () => {
+    await copyText(text);
+    toast('문구를 복사했어요');
+  };
+
+  return (
+    <Screen
+      title="홍보 콘텐츠 아이디어"
+      gap={12}
+      footer={
+        <CtaBar
+          primary={{ label: '협업 시작하기', onPress: () => router.push('/collab-detail') }}
+          secondary={{ label: '문구만 복사하기', onPress: copy, disabled: !cached }}
+        />
+      }
+    >
+      {loading && <Txt tone="sub">AI가 게시물 문구를 만들고 있어요. 10초쯤 걸릴 수 있어요.</Txt>}
+      {conflict && <Txt tone="sub">아직 협업 아이디어를 고르지 않았어요. 이전 화면에서 아이디어를 먼저 선택해 주세요.</Txt>}
+      {failed && !loading && <Button label="다시 시도" variant="secondary" onPress={retry} />}
+      {cached && (
+        <>
+          <Placeholder label="이미지 영역" height={160} />
+          <Card gap={6}>
+            <Txt v="bold">{cached.title}</Txt>
+            <View className="rounded-[10px] border border-hair p-2.5">
+              <Txt>{cached.body}</Txt>
+            </View>
+            <Txt tone="sub">{cached.hashtags.join(' ')}</Txt>
+            {cached.ai_generated && <Txt tone="sub">{cached.disclosure}</Txt>}
+            <Button label="복사" variant="secondary" size="xs" onPress={copy} />
+          </Card>
+        </>
+      )}
+    </Screen>
+  );
+}
+
 export default function PromoContent() {
+  const { currentRequest, selectedIdeas } = useDemoFlow();
+  const serverId = currentRequest && selectedIdeas[currentRequest.requestId] ? currentRequest.requestId : null;
+  return serverId !== null ? <ServerContent requestId={serverId} /> : <FixedContent />;
+}
+
+function FixedContent() {
   const { state, store, update, toast } = useApp();
   const tab = state.contentTab;
   const postCaption = POST_CAPTIONS[state.captionIdx % POST_CAPTIONS.length](store);

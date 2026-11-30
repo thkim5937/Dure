@@ -3,7 +3,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { ApiError, lastRequestId } from '@/lib/api';
-import { createRecommendations, getLatestRecommendations, type Ideas, type RecommendationSnapshot } from '@/lib/endpoints';
+import {
+  createRecommendations,
+  getLatestRecommendations,
+  type GeneratedContent,
+  type Ideas,
+  type RecommendationSnapshot,
+} from '@/lib/endpoints';
 import { useSession } from '@/state/session';
 
 type MyBusiness = { id: number; name: string };
@@ -46,6 +52,9 @@ type DemoFlowValue = {
   setIdeas: (requestId: number, ideas: Ideas) => void;
   selectedIdeas: Record<number, SelectedIdea>;
   setSelectedIdea: (requestId: number, s: SelectedIdea) => void;
+  // E-22 응답(post)도 요청별로 한 번만 받아 보관해요 (AI 호출 한도).
+  contentByRequest: Record<number, GeneratedContent>;
+  setContent: (requestId: number, c: GeneratedContent) => void;
   // 이후 단계(요청 보내기/수락)에서 채울 자리예요. 지금은 쓰지 않아요.
   currentRequestId: number | null;
   currentProjectId: number | null;
@@ -61,6 +70,7 @@ type SavedFlow = {
   drafts: Record<number, RequestDraft>;
   ideasByRequest: Record<number, Ideas>;
   selectedIdeas: Record<number, SelectedIdea>;
+  contentByRequest?: Record<number, GeneratedContent>; // 이전 저장본에는 없어요
 };
 
 const DemoFlowContext = createContext<DemoFlowValue | null>(null);
@@ -79,6 +89,8 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
   const [currentRequest, setCurrentRequest] = useState<CurrentRequest | null>(null);
   const [ideasByRequest, setIdeasByRequest] = useState<Record<number, Ideas>>({});
   const [selectedIdeas, setSelectedIdeas] = useState<Record<number, SelectedIdea>>({});
+  const [contentByRequest, setContentByRequest] = useState<Record<number, GeneratedContent>>({});
+  const setContent = useCallback((id: number, v: GeneratedContent) => setContentByRequest((m) => ({ ...m, [id]: v })), []);
   const setIdeas = useCallback((id: number, v: Ideas) => setIdeasByRequest((m) => ({ ...m, [id]: v })), []);
   const setSelectedIdea = useCallback((id: number, v: SelectedIdea) => setSelectedIdeas((m) => ({ ...m, [id]: v })), []);
   const setDraft = useCallback(
@@ -104,6 +116,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
     setCurrentRequest(null);
     setIdeasByRequest({});
     setSelectedIdeas({});
+    setContentByRequest({});
     setFlowRestored(false);
   }
   // 로그아웃/계정 변경 시 이전 사용자의 저장본을 지워요.
@@ -137,6 +150,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
         setDrafts(saved.drafts ?? {});
         setIdeasByRequest(saved.ideasByRequest ?? {});
         setSelectedIdeas(saved.selectedIdeas ?? {});
+        setContentByRequest(saved.contentByRequest ?? {});
       }
       if (__DEV__) {
         console.log(
@@ -153,9 +167,17 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
   // 복원이 끝난 뒤에만, 바뀔 때마다 저장해요.
   useEffect(() => {
     if (!userId || !flowRestored) return;
-    const data: SavedFlow = { v: FLOW_VERSION, requestTarget, currentRequest, drafts, ideasByRequest, selectedIdeas };
+    const data: SavedFlow = {
+      v: FLOW_VERSION,
+      requestTarget,
+      currentRequest,
+      drafts,
+      ideasByRequest,
+      selectedIdeas,
+      contentByRequest,
+    };
     void AsyncStorage.setItem(flowKey(userId), JSON.stringify(data)).catch(() => {});
-  }, [userId, flowRestored, requestTarget, currentRequest, drafts, ideasByRequest, selectedIdeas]);
+  }, [userId, flowRestored, requestTarget, currentRequest, drafts, ideasByRequest, selectedIdeas, contentByRequest]);
 
   useEffect(() => {
     if (!userId) return;
@@ -226,6 +248,8 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       setIdeas,
       selectedIdeas,
       setSelectedIdea,
+      contentByRequest,
+      setContent,
       currentRequestId: currentRequest?.requestId ?? null,
       currentProjectId: null,
     }),
@@ -246,6 +270,8 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       setIdeas,
       selectedIdeas,
       setSelectedIdea,
+      contentByRequest,
+      setContent,
     ],
   );
   return <DemoFlowContext.Provider value={value}>{children}</DemoFlowContext.Provider>;
