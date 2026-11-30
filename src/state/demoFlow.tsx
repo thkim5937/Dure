@@ -1,4 +1,5 @@
 // 데모 흐름의 서버 상태 (AppContext와 별개). 내 가게, AI 추천 목록, 이후 단계가 채울 요청/프로젝트 id.
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { ApiError, lastRequestId } from '@/lib/api';
@@ -33,6 +34,7 @@ type DemoFlowValue = {
   recommendationsLoading: boolean;
   recommendationsError: ApiError | null;
   loadRecommendations: () => Promise<void>;
+  flowRestored: boolean; // 저장된 흐름 상태를 읽어 온 뒤 true (로그아웃이면 false)
   requestTarget: RequestTarget | null;
   setRequestTarget: (t: RequestTarget | null) => void;
   drafts: Record<number, RequestDraft>; // key: 받는 가게 businessId
@@ -47,6 +49,18 @@ type DemoFlowValue = {
   // 이후 단계(요청 보내기/수락)에서 채울 자리예요. 지금은 쓰지 않아요.
   currentRequestId: number | null;
   currentProjectId: number | null;
+};
+
+// 새로고침해도 요청/초안/아이디어가 남도록 사용자별로 저장해요. 추천 목록과 세션 값은 저장하지 않아요.
+const FLOW_VERSION = 1;
+const flowKey = (userId: string) => `nook.demoFlow.v1.${userId}`;
+type SavedFlow = {
+  v: number;
+  requestTarget: RequestTarget | null;
+  currentRequest: CurrentRequest | null;
+  drafts: Record<number, RequestDraft>;
+  ideasByRequest: Record<number, Ideas>;
+  selectedIdeas: Record<number, SelectedIdea>;
 };
 
 const DemoFlowContext = createContext<DemoFlowValue | null>(null);
@@ -72,6 +86,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
     [],
   );
   const inflight = useRef(false);
+  const [flowRestored, setFlowRestored] = useState(false);
 
   // 로그인하면 내 가게를 읽고, 로그아웃(또는 계정 변경)하면 전부 비워요.
   // RLS가 모든 business_profiles SELECT를 허용하므로 owner_id로 꼭 걸러요.
@@ -89,7 +104,59 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
     setCurrentRequest(null);
     setIdeasByRequest({});
     setSelectedIdeas({});
+    setFlowRestored(false);
   }
+  // 로그아웃/계정 변경 시 이전 사용자의 저장본을 지워요.
+  const savedUserId = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = savedUserId.current;
+    savedUserId.current = userId;
+    if (prev && prev !== userId) void AsyncStorage.removeItem(flowKey(prev)).catch(() => {});
+  }, [userId]);
+
+  // 세션이 생기면 그 사용자의 저장본을 한 번에 복원해요 (화면이 캐시와 대상을 함께 보도록).
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    (async () => {
+      let saved: SavedFlow | null = null;
+      try {
+        const raw = await AsyncStorage.getItem(flowKey(userId));
+        if (raw !== null) {
+          const parsed = JSON.parse(raw) as SavedFlow | null;
+          if (parsed && typeof parsed === 'object' && parsed.v === FLOW_VERSION) saved = parsed;
+          else await AsyncStorage.removeItem(flowKey(userId));
+        }
+      } catch {
+        await AsyncStorage.removeItem(flowKey(userId)).catch(() => {}); // 깨진 값은 버려요
+      }
+      if (!alive) return;
+      if (saved) {
+        setRequestTarget(saved.requestTarget ?? null);
+        setCurrentRequest(saved.currentRequest ?? null);
+        setDrafts(saved.drafts ?? {});
+        setIdeasByRequest(saved.ideasByRequest ?? {});
+        setSelectedIdeas(saved.selectedIdeas ?? {});
+      }
+      if (__DEV__) {
+        console.log(
+          `[flow] restored currentRequest=${saved?.currentRequest?.requestId ?? '-'} ideasCached=${Object.keys(saved?.ideasByRequest ?? {}).length} target=${saved?.requestTarget?.businessId ?? '-'}`,
+        );
+      }
+      setFlowRestored(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  // 복원이 끝난 뒤에만, 바뀔 때마다 저장해요.
+  useEffect(() => {
+    if (!userId || !flowRestored) return;
+    const data: SavedFlow = { v: FLOW_VERSION, requestTarget, currentRequest, drafts, ideasByRequest, selectedIdeas };
+    void AsyncStorage.setItem(flowKey(userId), JSON.stringify(data)).catch(() => {});
+  }, [userId, flowRestored, requestTarget, currentRequest, drafts, ideasByRequest, selectedIdeas]);
+
   useEffect(() => {
     if (!userId) return;
     let alive = true;
@@ -148,6 +215,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       recommendationsLoading,
       recommendationsError,
       loadRecommendations,
+      flowRestored,
       requestTarget,
       setRequestTarget,
       drafts,
@@ -169,6 +237,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       recommendationsLoading,
       recommendationsError,
       loadRecommendations,
+      flowRestored,
       requestTarget,
       drafts,
       setDraft,
