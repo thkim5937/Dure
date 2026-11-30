@@ -1,8 +1,11 @@
 // 12 AI 협업 아이디어 · 12 협업 방향 직접 설정 (위쪽 세그먼트로 전환)
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '@/state/AppContext';
+import { useDemoFlow, type CurrentRequest } from '@/state/demoFlow';
+import { ApiError, lastRequestId, userMessage } from '@/lib/api';
+import { createIdeas, selectIdea } from '@/lib/endpoints';
 import { DIRECTIONS, GOALS, IDEA_POOL } from '@/data';
 import { Button, Card, ChipGroup, CtaBar, FormField, Screen, Segmented, TitleRow, Txt } from '@/components/ui';
 
@@ -58,7 +61,131 @@ function CustomDirection() {
   );
 }
 
-export default function Ideas() {
+function ServerIdeas({ request }: { request: CurrentRequest }) {
+  const { update, toast } = useApp();
+  const { ideasByRequest, setIdeas, setSelectedIdea } = useDemoFlow();
+  const { requestId, businessName } = request;
+  const cached = ideasByRequest[requestId];
+  const [loading, setLoading] = useState(!cached); // 처음 들어올 때 바로 불러오므로 true로 시작해요
+  const [notAccepted, setNotAccepted] = useState(false);
+  const [sel, setSel] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const loadingRef = useRef(false); // E-19 중복 호출 방지
+  const savingRef = useRef(false); // 더블 탭 방지: state보다 먼저 동기로 막아요
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const fetchIdeas = async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    try {
+      const r = await createIdeas(requestId);
+      if (__DEV__) {
+        console.log(`[ideas] E-19 status=201 ideas=${r.ideas.length} cached=no requestId=${lastRequestId}`);
+      }
+      setIdeas(requestId, r); // 성공했을 때만 보관해요
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0;
+      if (__DEV__) console.log(`[ideas] E-19 status=${status} ideas=0 cached=no requestId=${lastRequestId}`);
+      if (alive.current) {
+        if (status === 409) setNotAccepted(true);
+        else toast(userMessage(e));
+      }
+    } finally {
+      loadingRef.current = false;
+      if (alive.current) setLoading(false);
+    }
+  };
+
+  const retry = () => {
+    setLoading(true);
+    setNotAccepted(false);
+    void fetchIdeas();
+  };
+
+  // 처음 들어올 때 한 번만 불러와요. 보관된 값이 있으면 다시 부르지 않아요.
+  const attempted = useRef(false);
+  useEffect(() => {
+    if (attempted.current) return;
+    attempted.current = true;
+    if (cached) {
+      if (__DEV__) {
+        console.log(`[ideas] E-19 status=- ideas=${cached.ideas.length} cached=yes requestId=${lastRequestId}`);
+      }
+      return;
+    }
+    // 상태 변경은 모두 await 뒤에서 일어나요 (loading은 true로 시작)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void fetchIdeas();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const proceed = async () => {
+    const idea = cached?.ideas.find((x) => x.idea_id === sel);
+    if (!idea || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const r = await selectIdea(requestId, idea.idea_id);
+      if (__DEV__) console.log(`[ideas] E-21 status=200 stage=${r.stage} requestId=${lastRequestId}`);
+      setSelectedIdea(requestId, { ideaId: r.idea_id, stage: r.stage });
+      update({ activeCollab: { name: businessName, title: idea.title } });
+      router.push('/coupon');
+    } catch (e) {
+      if (__DEV__) {
+        console.log(`[ideas] E-21 status=${e instanceof ApiError ? e.status : 0} stage=- requestId=${lastRequestId}`);
+      }
+      if (alive.current) toast(userMessage(e));
+    } finally {
+      savingRef.current = false;
+      if (alive.current) setSaving(false);
+    }
+  };
+
+  return (
+    <Screen
+      title="AI 협업 아이디어"
+      gap={12}
+      footer={
+        <CtaBar
+          primary={{ label: '이 방향으로 협업 진행하기', onPress: proceed, disabled: !cached || sel === null || saving }}
+        />
+      }
+    >
+      {loading && <Txt tone="sub">AI가 협업 아이디어를 만들고 있어요. 10초쯤 걸릴 수 있어요.</Txt>}
+      {notAccepted && (
+        <View className="gap-2">
+          <Txt tone="sub">아직 상대 가게가 요청을 수락하지 않았어요. 수락된 뒤에 다시 시도해 주세요.</Txt>
+          <Button label="다시 시도" variant="ghost" onPress={retry} />
+        </View>
+      )}
+      {cached?.ideas.map((idea) => {
+        const on = sel === idea.idea_id;
+        return (
+          <Card
+            key={idea.idea_id}
+            gap={2}
+            selected={on}
+            onPress={() => setSel(idea.idea_id)}
+            accessibilityLabel={idea.title}
+          >
+            <TitleRow title={idea.title} aside={on ? '선택됨' : null} />
+            <Txt>{idea.description}</Txt>
+            <Txt tone="sub">{idea.expected_effect}</Txt>
+          </Card>
+        );
+      })}
+      {cached && <Txt tone="sub">{cached.disclosure}</Txt>}
+    </Screen>
+  );
+}
+
+function FixedIdeas() {
   const { state, store, update, toast } = useApp();
   const [mode, setMode] = useState<Mode>('AI 추천');
 
@@ -100,4 +227,9 @@ export default function Ideas() {
       {mode === 'AI 추천' ? <AiIdeas /> : <CustomDirection />}
     </Screen>
   );
+}
+
+export default function Ideas() {
+  const { currentRequest } = useDemoFlow();
+  return currentRequest ? <ServerIdeas request={currentRequest} /> : <FixedIdeas />;
 }

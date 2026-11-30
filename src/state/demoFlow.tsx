@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { ApiError, lastRequestId } from '@/lib/api';
-import { createRecommendations, getLatestRecommendations, type RecommendationSnapshot } from '@/lib/endpoints';
+import { createRecommendations, getLatestRecommendations, type Ideas, type RecommendationSnapshot } from '@/lib/endpoints';
 import { useSession } from '@/state/session';
 
 type MyBusiness = { id: number; name: string };
@@ -22,6 +22,9 @@ export type CurrentRequest = {
   collaborationTypeLabel: string;
 };
 
+// E-21 성공 결과. stage는 서버가 돌려준 값 그대로예요.
+export type SelectedIdea = { ideaId: number; stage: string };
+
 type DemoFlowValue = {
   myBusiness: MyBusiness | null;
   myBusinessLoading: boolean;
@@ -36,6 +39,11 @@ type DemoFlowValue = {
   setDraft: (businessId: number, d: RequestDraft) => void;
   currentRequest: CurrentRequest | null;
   setCurrentRequest: (r: CurrentRequest | null) => void;
+  // E-19 응답은 요청별로 한 번만 받아 보관해요 (AI 호출 한도: 사용자당 하루 20회).
+  ideasByRequest: Record<number, Ideas>;
+  setIdeas: (requestId: number, ideas: Ideas) => void;
+  selectedIdeas: Record<number, SelectedIdea>;
+  setSelectedIdea: (requestId: number, s: SelectedIdea) => void;
   // 이후 단계(요청 보내기/수락)에서 채울 자리예요. 지금은 쓰지 않아요.
   currentRequestId: number | null;
   currentProjectId: number | null;
@@ -55,6 +63,10 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
   const [requestTarget, setRequestTarget] = useState<RequestTarget | null>(null);
   const [drafts, setDrafts] = useState<Record<number, RequestDraft>>({});
   const [currentRequest, setCurrentRequest] = useState<CurrentRequest | null>(null);
+  const [ideasByRequest, setIdeasByRequest] = useState<Record<number, Ideas>>({});
+  const [selectedIdeas, setSelectedIdeas] = useState<Record<number, SelectedIdea>>({});
+  const setIdeas = useCallback((id: number, v: Ideas) => setIdeasByRequest((m) => ({ ...m, [id]: v })), []);
+  const setSelectedIdea = useCallback((id: number, v: SelectedIdea) => setSelectedIdeas((m) => ({ ...m, [id]: v })), []);
   const setDraft = useCallback(
     (businessId: number, d: RequestDraft) => setDrafts((m) => ({ ...m, [businessId]: d })),
     [],
@@ -75,6 +87,8 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
     setRequestTarget(null);
     setDrafts({});
     setCurrentRequest(null);
+    setIdeasByRequest({});
+    setSelectedIdeas({});
   }
   useEffect(() => {
     if (!userId) return;
@@ -140,6 +154,10 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       setDraft,
       currentRequest,
       setCurrentRequest,
+      ideasByRequest,
+      setIdeas,
+      selectedIdeas,
+      setSelectedIdea,
       currentRequestId: currentRequest?.requestId ?? null,
       currentProjectId: null,
     }),
@@ -155,6 +173,10 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       drafts,
       setDraft,
       currentRequest,
+      ideasByRequest,
+      setIdeas,
+      selectedIdeas,
+      setSelectedIdea,
     ],
   );
   return <DemoFlowContext.Provider value={value}>{children}</DemoFlowContext.Provider>;

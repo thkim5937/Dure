@@ -6,6 +6,7 @@ import { useApp, type CollabFilter } from '@/state/AppContext';
 import { IN_PROGRESS, MATCHES, PAST_COLLABS, RECEIVED_REQUESTS, SAMPLE_SENT, STORES } from '@/data';
 import { Card, Chip, Screen, TitleRow, Txt } from '@/components/ui';
 import { C } from '@/lib/colors';
+import { useDemoFlow } from '@/state/demoFlow';
 
 const FILTERS: [CollabFilter, string][] = [
   ['recv', '받은 요청'],
@@ -56,6 +57,7 @@ function ListCard({
 
 export default function CollabTab() {
   const { state, update } = useApp();
+  const { currentRequest } = useDemoFlow();
   const f = state.collabFilter;
 
   // 앱에서 보낸 요청이 위로, 예시 요청이 아래로 와요
@@ -109,6 +111,14 @@ export default function CollabTab() {
       {f === 'doing' && (
         <>
           <Txt v="h18">매치</Txt>
+          {currentRequest && (
+            <ListCard
+              filled
+              title={currentRequest.businessName}
+              detail={currentRequest.collaborationTypeLabel}
+              onPress={() => router.push('/match')}
+            />
+          )}
           {MATCHES.map((m) => (
             <ListCard
               key={m.storeId}

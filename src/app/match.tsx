@@ -4,9 +4,14 @@ import { router } from 'expo-router';
 import { useApp } from '@/state/AppContext';
 import { Card, CtaBar, Placeholder, Screen, Txt } from '@/components/ui';
 import { goTab } from '@/lib/nav';
+import { useDemoFlow } from '@/state/demoFlow';
 
 export default function Match() {
   const { store } = useApp();
+  const { currentRequest, myBusiness } = useDemoFlow();
+  const partner = currentRequest?.businessName ?? store.name;
+  const partnerShort = currentRequest ? currentRequest.businessName.slice(0, 2) : store.short;
+  const mine = currentRequest ? (myBusiness?.name ?? '내 가게') : '성수 봄빵 베이커리';
   return (
     <Screen
       title="매치 성사"
@@ -23,11 +28,13 @@ export default function Match() {
         <View className="flex-row items-center gap-4">
           <Placeholder label="내 가게" width={84} height={84} round />
           <Txt v="h28">×</Txt>
-          <Placeholder label={store.short} width={84} height={84} round />
+          <Placeholder label={partnerShort} width={84} height={84} round />
         </View>
         <Txt v="h24">매치가 성사됐어요</Txt>
         <View className="items-center">
-          <Txt>성수 봄빵 베이커리 × {store.name}</Txt>
+          <Txt>
+            {mine} × {partner}
+          </Txt>
           <Txt tone="sub">AI가 협업 아이디어를 준비했어요</Txt>
         </View>
       </View>
