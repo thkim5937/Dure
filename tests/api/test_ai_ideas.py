@@ -99,6 +99,14 @@ def test_ok_three_ideas_stored_under_accepted_request(env):
     assert env.projects.get_by_request(env.accepted) is not None
 
 
+def test_ok_has_disclosure_field(env):
+    from app.core.constants import AI_DISCLOSURE_TEXT
+
+    data = post(env, env.accepted).json()["data"]
+    assert data["ai_generated"] is True
+    assert data["disclosure"] and data["disclosure"] == AI_DISCLOSURE_TEXT
+
+
 def test_pending_409(env):
     err(post(env, env.pending), 409, "REQUEST_INVALID_STATE")
     assert env.provider.calls == []
