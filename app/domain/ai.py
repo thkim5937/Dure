@@ -106,5 +106,5 @@ class AIProvider(Protocol):
         ...
 
     def generate_content(
-        self, idea: IdeaDraft, format: str, *, timeout_s: float = 7.0
+        self, idea: IdeaDraft, sender: ShopSummary, receiver: ShopSummary, format: str, *, timeout_s: float = 7.0
     ) -> ContentDraft: ...

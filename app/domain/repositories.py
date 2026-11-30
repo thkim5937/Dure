@@ -183,7 +183,9 @@ class CollabContentRepository(Protocol):
 
     def selected_idea(self, request_id: int) -> Idea | None: ...
 
-    def add_post(self, request_id: int, post: NewPost, ai_metadata: Mapping[str, Any] | None) -> Post: ...
+    def add_post(
+        self, request_id: int, post: NewPost, ai_metadata: Mapping[str, Any] | None, asset_format: str = "post"
+    ) -> Post: ...
 
 
 # BR-REQ-32: the project stage only moves up, in this order.

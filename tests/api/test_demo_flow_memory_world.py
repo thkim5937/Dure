@@ -60,8 +60,10 @@ def test_recommend_request_accept_ideas_select_content(api):
     assert len(ideas) == 3
     first = ideas[0]["idea_id"]
     call("POST", f"/v1/collab-requests/{rid}/ideas/{first}/select", 200)
+    assert deps.get_collab_project_repository().get_by_request(rid).stage == "idea_ready"
     content = call("POST", f"/v1/collab-requests/{rid}/contents", 201, json={"format": "post"})["data"]
     assert content["hashtags"]
+    assert deps.get_collab_project_repository().get_by_request(rid).stage == "content_ready"
 
     # fixture: shop 3 has an in-progress pair with 1 (and so is not in the snapshot): a profile request conflicts
     body3 = {"sender_business_id": 1, "receiver_business_id": 3, "source": "profile",

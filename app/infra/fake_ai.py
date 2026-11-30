@@ -18,7 +18,9 @@ class FakeAIProvider:
             IdeaDraft("스탬프 카드 교환", "두 가게에서 모을 수 있는 스탬프 카드를 만들어요.", "두 가게 모두 재방문이 늘어요."),
         ]
 
-    def generate_content(self, idea: IdeaDraft, format: str, *, timeout_s: float = 7.0) -> ContentDraft:
+    def generate_content(
+        self, idea: IdeaDraft, sender, receiver, format: str, *, timeout_s: float = 7.0
+    ) -> ContentDraft:
         return ContentDraft(
             "빵과 커피가 만났어요",
             "갓 구운 빵과 천천히 내린 커피, 두 가게가 함께 준비한 특별한 하루를 만나보세요.",

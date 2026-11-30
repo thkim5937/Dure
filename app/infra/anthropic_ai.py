@@ -89,10 +89,14 @@ class AnthropicAIProvider:
             raise ProviderBadOutput("bad shape: ideas")
         return [IdeaDraft(_str(i, "title"), _str(i, "description"), _str(i, "expected_effect")) for i in items]
 
-    def generate_content(self, idea: IdeaDraft, format: str, *, timeout_s: float = 7.0) -> ContentDraft:
+    def generate_content(
+        self, idea: IdeaDraft, sender: ShopSummary, receiver: ShopSummary, format: str, *, timeout_s: float = 7.0
+    ) -> ContentDraft:
         prompt = (
-            f"다음 협업 아이디어로 '{format}' 형식의 홍보 콘텐츠를 써 주세요.\n"
-            f"제목: {idea.title}\n설명: {idea.description}\n기대 효과: {idea.expected_effect}\n"
+            f"다음 협업 아이디어로 '{sanitize_free_text(format)}' 형식의 홍보 콘텐츠를 써 주세요. 가게 이름은 쓰지 마세요.\n"
+            f"보내는 가게: {_describe(sender)}\n받는 가게: {_describe(receiver)}\n"
+            f"제목: {sanitize_free_text(idea.title)}\n설명: {sanitize_free_text(idea.description)}\n"
+            f"기대 효과: {sanitize_free_text(idea.expected_effect)}\n"
             "title, body, hashtags(해시태그 목록)를 채우세요."
         )
         data = self._call(prompt, _CONTENT_SCHEMA, timeout_s)

@@ -31,7 +31,9 @@ class InMemoryCollabContentRepository:
     def selected_idea(self, request_id: int) -> Idea | None:
         return next((i for i in self._ideas if i.request_id == request_id and i.is_selected), None)
 
-    def add_post(self, request_id: int, post: NewPost, ai_metadata: Mapping[str, Any] | None) -> Post:
+    def add_post(
+        self, request_id: int, post: NewPost, ai_metadata: Mapping[str, Any] | None, asset_format: str = "post"
+    ) -> Post:
         stored = Post(next(self._ids), request_id, post.title, post.marketing_copy, tuple(post.hashtags))
         self._posts.append(stored)
         return stored

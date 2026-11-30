@@ -201,7 +201,7 @@ def test_fake_provider_accepts_timeout_and_validates():
     assert validate_request_message(p.generate_request_message(SHOP, SHOP, (), timeout_s=1.0))
     ideas = p.generate_ideas(SHOP, SHOP, ("pop_up",), None, timeout_s=1.0)
     assert validate_ideas(ideas)
-    assert validate_content(p.generate_content(ideas[0], "post", timeout_s=1.0))
+    assert validate_content(p.generate_content(ideas[0], SHOP, SHOP, "post", timeout_s=1.0))
 
 
 def test_sanitizer_masks_and_truncates():

@@ -15,13 +15,17 @@ from app.api.deps import (
     get_candidate_reader,
     get_collab_content_repository,
     get_collab_project_repository,
-    get_content_store,
     require_verified_business,
 )
 from app.core.errors import AppError, ErrorCode
 from app.core.schemas import AIGeneratedMeta, DataResponse
 from app.domain.ai import AIProvider, IdeaDraft, shop_summary_from_profile
-from app.domain.ai_gateway import AIGateway, validate_ideas, validate_request_message
+from app.domain.ai_gateway import (
+    AIGateway,
+    validate_content,
+    validate_ideas,
+    validate_request_message,
+)
 from app.domain.auth import AuthenticatedOwner
 from app.domain.collab_request import CollabRequest, CollabType, RequestStatus
 from app.domain.repositories import (
@@ -31,8 +35,8 @@ from app.domain.repositories import (
     CollabContentRepository,
     CollabProjectRepository,
     NewIdea,
+    NewPost,
 )
-from app.infra.memory.content_store import InMemoryContentStore
 
 router = APIRouter(tags=["ideas"])
 
@@ -42,7 +46,6 @@ Candidates = Annotated[CandidateReader, Depends(get_candidate_reader)]
 Gateway = Annotated[AIGateway, Depends(get_ai_gateway)]
 Provider = Annotated[AIProvider, Depends(get_ai_provider)]
 Contents = Annotated[CollabContentRepository, Depends(get_collab_content_repository)]
-Store = Annotated[InMemoryContentStore, Depends(get_content_store)]  # E-22 content only until M6-06
 Projects = Annotated[CollabProjectRepository, Depends(get_collab_project_repository)]
 # participant check first, then consent (E-19, E-22)
 Participant = Annotated[CollabRequest, Depends(collab_participant)]
@@ -83,6 +86,10 @@ class ContentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     format: Literal["post", "story", "caption"]
+
+
+# contract format -> collab_contents.asset_format (assumption)
+_ASSET_FORMAT = {"post": "post", "story": "story", "caption": "copy"}
 
 
 class GeneratedContent(AIGeneratedMeta):
@@ -173,18 +180,45 @@ def select_idea(idea_id: Annotated[int, Path(ge=1)], req: Participant, contents:
 @router.post(
     "/v1/collab-requests/{id}/contents", status_code=201, response_model=DataResponse[GeneratedContent]
 )
-def create_content(body: ContentCreate, req: Participant, ai: Provider, contents: Contents, store: Store, _=Consent):
+def create_content(
+    body: ContentCreate,
+    req: Participant,
+    user: User,
+    candidates: Candidates,
+    gateway: Gateway,
+    ai: Provider,
+    contents: Contents,
+    projects: Projects,
+    _=Consent,
+):
     selected = contents.selected_idea(req.id)
     if selected is None:
         raise AppError(ErrorCode.REQUEST_INVALID_STATE, "No idea selected.")
-    draft = ai.generate_content(IdeaDraft(selected.title, selected.idea_text, ""), body.format)
-    content_id = store.save_content(req.id, body.format, draft)
+    if projects.get_by_request(req.id) is None:
+        raise AppError(ErrorCode.INTERNAL_ERROR, "Internal server error.")
+    sender, receiver = candidates.load_profile(req.sender_business_id), candidates.load_profile(req.receiver_business_id)
+    if sender is None or receiver is None:
+        raise AppError(ErrorCode.NOT_FOUND, "Business not found.")
+    s, r = shop_summary_from_profile(sender), shop_summary_from_profile(receiver)
+    idea = IdeaDraft(selected.title, selected.idea_text, "")
+    fmt = body.format
+    draft = gateway.call(
+        user_id=user.owner_id,
+        op_name="content",
+        fn=lambda timeout_s: ai.generate_content(idea, s, r, fmt, timeout_s=timeout_s),
+        validate=validate_content,
+        input_chars=len(json.dumps([asdict(idea), asdict(s), asdict(r), fmt], ensure_ascii=False)),
+    )
+    saved = contents.add_post(
+        req.id,
+        NewPost(draft.title, draft.body, draft.hashtags),
+        {"ai_generated": True, "op_name": "content", "format": fmt},
+        _ASSET_FORMAT[fmt],
+    )
+    if projects.advance_stage(req.id, "content_ready") is None:
+        raise AppError(ErrorCode.INTERNAL_ERROR, "Internal error.")
     return DataResponse(
         data=GeneratedContent(
-            content_id=content_id,
-            format=body.format,
-            title=draft.title,
-            body=draft.body,
-            hashtags=list(draft.hashtags),
+            content_id=saved.id, format=fmt, title=draft.title, body=draft.body, hashtags=list(draft.hashtags)
         )
     )

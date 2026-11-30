@@ -70,11 +70,13 @@ class SupabaseCollabContentRepository:
         )
         return _idea(rows[0]) if rows else None
 
-    def add_post(self, request_id: int, post: NewPost, ai_metadata: Mapping[str, Any] | None) -> Post:
+    def add_post(
+        self, request_id: int, post: NewPost, ai_metadata: Mapping[str, Any] | None, asset_format: str = POST_ASSET_FORMAT
+    ) -> Post:
         row = {
             "collab_request_id": _int(request_id),
             "content_type": POST_CONTENT_TYPE,
-            "asset_format": POST_ASSET_FORMAT,
+            "asset_format": asset_format,
             "creation_mode": CREATION_MODE,
             "title": post.title,
             "marketing_copy": post.marketing_copy,
