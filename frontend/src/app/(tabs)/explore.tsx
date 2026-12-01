@@ -1,30 +1,33 @@
-// 06 AI 추천 파트너 · 17 모집 게시판 (탐색 탭 안에서 위쪽 세그먼트로 전환)
-import { useCallback, useEffect, type ReactNode } from 'react';
-import { Image, View } from 'react-native';
+// 06 맞춤 추천 · 17 모집 게시판 (탐색 탭 안에서 위쪽 밑줄 탭으로 전환) — live Figma 기준
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { useApp, type ExploreMode } from '@/state/AppContext';
-import { CAT_TO_STORE, POSTS, STORES } from '@/data';
+import { POSTS, STORES } from '@/data';
 import { useDemoFlow } from '@/state/demoFlow';
 import { categoryLabel, reasonLabel } from '@/lib/labels';
 import { userMessage } from '@/lib/api';
-import { Button, Card, ChipGroup, Placeholder, Screen, Segmented, Txt } from '@/components/ui';
-import { C } from '@/lib/colors';
+import { Button, Card, Chip, Screen, Tag, Txt } from '@/components/ui';
+import { Icon } from '@/components/icons';
 
-const WANT_CATS = ['공방', '꽃집', '빵집', '파티룸', '서점', '카페', '트렌드'];
-const BOARD_CATS = ['전체', '공방', '꽃집', '서점', '카페'];
+const CHIPS = ['전체', '베이커리', '바', '서점', '카페', '피트니스', '꽃집', '갤러리', '공방', '식당', '편집샵', '체험관광', '시장'];
 // E-10/E-11 empty_reason (no_list_yet은 E-10으로 만들어서 여기 오지 않아요)
 const EMPTY_MSG = {
   no_list_yet: '추천 목록을 아직 만들지 못했어요. 잠시 후 다시 확인해 주세요',
   profile_incomplete: '가게 프로필을 모두 채우면 추천을 받을 수 있어요',
   no_eligible_candidates: '지금은 추천할 만한 가게가 없어요',
 } as const;
-const MODES: readonly ExploreMode[] = ['AI 추천', '모집 게시판'];
+// 화면 라벨 ↔ 저장되는 ExploreMode 값
+const TABS: readonly { label: string; mode: ExploreMode }[] = [
+  { label: '맞춤 추천', mode: 'AI 추천' },
+  { label: '모집 게시판', mode: '모집 게시판' },
+];
 
 function Recommendations() {
-  const { state, toggle, toast } = useApp();
+  const { toast } = useApp();
   const { myBusiness, myBusinessLoading, myBusinessError, recommendations, recommendationsLoading, recommendationsError, loadRecommendations } =
     useDemoFlow();
+  const [chip, setChip] = useState('전체');
   const loaded = recommendations !== null;
   // 탭에 들어올 때마다 확인하되, 이미 받았으면 다시 부르지 않아요. (오류 후에는 다시 시도 버튼으로만)
   useFocusEffect(
@@ -51,93 +54,155 @@ function Recommendations() {
     );
   } else if (emptyMsg) body = <Txt tone="sub">{emptyMsg}</Txt>;
   else {
-    body = recommendations?.items.map((it) => (
-      <Card
-        key={it.business_id}
-        pad="md"
-        row
-        gap={12}
-        onPress={() => router.push(`/store/${it.business_id}`)}
-        accessibilityLabel={`${it.business_name} 가게 프로필`}
-      >
-        {it.photo_url ? (
-          <Image source={{ uri: it.photo_url }} style={{ width: 56, height: 56, borderRadius: 8 }} />
-        ) : (
-          <Placeholder label="사진" width={56} height={56} />
-        )}
-        <View className="flex-1">
-          <Txt v="bold">{it.business_name}</Txt>
-          <Txt v="sm" tone="sub">
-            {categoryLabel(it.category)}
-            {it.district ? ` · ${it.district}` : ''}
-          </Txt>
-          {it.reason_codes[0] ? <Txt v="sm">{reasonLabel(it.reason_codes[0])}</Txt> : null}
-        </View>
-        <Ionicons name="chevron-forward" size={20} color={C.sub} />
-      </Card>
-    ));
+    const items = (recommendations?.items ?? []).filter((it) => chip === '전체' || categoryLabel(it.category) === chip);
+    body = items.length ? (
+      <View className="gap-3">
+        {items.map((it) => (
+          <Card
+            key={it.business_id}
+            row
+            gap={12}
+            onPress={() => router.push(`/store/${it.business_id}`)}
+            accessibilityLabel={`${it.business_name} 가게 프로필`}
+          >
+            {it.photo_url ? (
+              <Image source={{ uri: it.photo_url }} style={{ width: 44, height: 44, borderRadius: 22 }} />
+            ) : (
+              <View className="h-11 w-11 rounded-full bg-sand" />
+            )}
+            <View className="flex-1 gap-1">
+              <Txt v="bold">{it.business_name}</Txt>
+              <Txt tone="sub">
+                {categoryLabel(it.category)}
+                {it.district ? ` · ${it.district}` : ''}
+              </Txt>
+              {it.reason_codes[0] ? <Tag label={reasonLabel(it.reason_codes[0])} /> : null}
+            </View>
+            <Icon name="icon-chevron-right" size={24} />
+          </Card>
+        ))}
+      </View>
+    ) : (
+      <Txt tone="sub">이 업종의 추천 가게가 아직 없어요</Txt>
+    );
   }
+  const notReady = () => toast('(구현 예정)');
   return (
     <>
-      <Card>
-        <Txt v="bold">어떤 업종과 협업하고 싶으세요?</Txt>
-        <ChipGroup options={WANT_CATS} value={state.wantCats} onChange={(c) => toggle('wantCats', c)} />
-      </Card>
-      <Txt v="xs" tone="sub">
-        업종이 다르고, 고객층이 겹치고, 분위기가 맞는 가게를 추천해요
-      </Txt>
+      <Pressable
+        onPress={notReady}
+        accessibilityRole="search"
+        accessibilityLabel="업종 검색"
+        className="h-12 flex-row items-center gap-2 rounded-lg border border-outline bg-white px-3"
+      >
+        <View className="flex-1">
+          <Txt tone="sub">어떤 업종을 찾고 계신가요?</Txt>
+        </View>
+        <Icon name="icon-search" size={24} />
+      </Pressable>
+      {/* 화면 가장자리까지 스크롤되게 좌우 여백(20)을 상쇄해요 */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ marginHorizontal: -20, flexGrow: 0 }}
+        contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
+      >
+        {CHIPS.map((c) => (
+          <Chip key={c} label={c} on={chip === c} onPress={() => setChip(c)} />
+        ))}
+      </ScrollView>
       {body}
     </>
   );
 }
 
 function RecruitBoard() {
-  const { state, update, toast } = useApp();
-  const posts = POSTS.map((p, i) => ({ ...p, i })).filter(
-    (p) => state.boardCat === '전체' || CAT_TO_STORE[state.boardCat] === p.store,
-  );
-  const notReady = () => toast('모집글 작성 화면은 다음 버전에서 열려요');
+  const { toast } = useApp();
+  const notReady = () => toast('(구현 예정)');
   return (
     <>
-      <ChipGroup options={BOARD_CATS} value={state.boardCat} onChange={(c) => update({ boardCat: c })} />
-      <Button label="모집글 쓰기" size="md" onPress={notReady} />
-      {posts.length ? (
-        posts.map((p) => (
-          <Card key={p.i} pad="row" gap={4} onPress={() => router.push(`/post/${p.i}`)}>
-            <View className="flex-row justify-between">
-              <Txt tone="sub">{STORES[p.store].name}</Txt>
-              <Txt tone="sub">러브콜 {p.calls}개</Txt>
-            </View>
+      <Pressable onPress={notReady} accessibilityRole="button" className="h-[30px] flex-row items-center justify-between">
+        <Txt v="bold">새로운 협업 모집</Txt>
+        <View className="flex-row items-center gap-0.5">
+          <Txt tone="sub">최신순</Txt>
+          <Icon name="icon-chevron-down" size={24} />
+        </View>
+      </Pressable>
+      <View className="gap-3">
+        {POSTS.map((p, i) => (
+          <Card key={i} gap={4} onPress={() => router.push(`/post/${i}`)}>
             <Txt v="bold">{p.title}</Txt>
+            <Txt tone="sub">
+              {STORES[p.store].name} · 러브콜 {p.calls}개
+            </Txt>
           </Card>
-        ))
-      ) : (
-        <Card>
-          <Txt tone="sub" className="text-center">
-            이 업종의 모집글이 아직 없어요
-          </Txt>
-          <Button label="첫 모집글 쓰기" variant="ghost" onPress={notReady} />
-        </Card>
-      )}
+        ))}
+      </View>
+      {/* 떠 있는 버튼에 마지막 카드가 가려지지 않게 */}
+      <View className="h-14" />
     </>
   );
 }
 
 export default function Explore() {
-  const { state, update } = useApp();
+  const { state, update, toast } = useApp();
   return (
-    <Screen
-      title="탐색"
-      back={false}
-      big
-      inTab
-      below={
-        <View className="px-3 pt-3">
-          <Segmented options={MODES} value={state.exploreMode} onChange={(m) => update({ exploreMode: m })} />
-        </View>
-      }
-    >
-      {state.exploreMode === 'AI 추천' ? <Recommendations /> : <RecruitBoard />}
-    </Screen>
+    <View className="flex-1">
+      <Screen
+        title="탐색"
+        back={false}
+        big
+        inTab
+        gap={20}
+        right={
+          <Pressable
+            onPress={() => toast('(구현 예정)')}
+            accessibilityRole="button"
+            accessibilityLabel="필터"
+            className="h-7 w-7 items-center justify-center"
+          >
+            <Icon name="icon-filter" size={24} />
+          </Pressable>
+        }
+        below={
+          <View className="h-[50px] flex-row items-start gap-7 bg-white px-5" accessibilityRole="tablist">
+            {TABS.map((t) => {
+              const on = state.exploreMode === t.mode;
+              return (
+                <Pressable
+                  key={t.mode}
+                  onPress={() => update({ exploreMode: t.mode })}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: on }}
+                  className={on ? 'border-b-2 border-charcoal pb-2.5 pt-3' : 'py-3'}
+                >
+                  {on ? (
+                    <Txt v="bold">{t.label}</Txt>
+                  ) : (
+                    <Txt tone="sub" style={{ fontSize: 16, lineHeight: 22 }}>
+                      {t.label}
+                    </Txt>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        }
+      >
+        {state.exploreMode === 'AI 추천' ? <Recommendations /> : <RecruitBoard />}
+      </Screen>
+      {state.exploreMode === '모집 게시판' && (
+        <Pressable
+          onPress={() => toast('모집글 작성 화면은 다음 버전에서 열려요')}
+          accessibilityRole="button"
+          className="absolute bottom-4 right-5 flex-row items-center gap-1 rounded-full bg-charcoal py-3 pl-4 pr-5 active:opacity-80"
+        >
+          <Icon name="icon-plus" size={24} />
+          <Txt v="bold" tone="white">
+            모집글 쓰기
+          </Txt>
+        </Pressable>
+      )}
+    </View>
   );
 }

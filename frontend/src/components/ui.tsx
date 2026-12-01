@@ -295,6 +295,15 @@ export function ChipGroup({
   );
 }
 
+/** 이유 태그 (예: 추천 이유). Figma: #E8E3DD 배경 + 15 Regular text-sub, 완전 둥근 모양 */
+export function Tag({ label }: { label: string }) {
+  return (
+    <View className="self-start rounded-full bg-hair px-3.5 py-2">
+      <Txt tone="sub">{label}</Txt>
+    </View>
+  );
+}
+
 export function StaticChips({ items }: { items: string[] }) {
   return (
     <View className="flex-row flex-wrap gap-2">
