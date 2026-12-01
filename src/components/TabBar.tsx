@@ -1,55 +1,48 @@
-// 하단 탭바 (홈 · 탐색 · 협업 · 내 가게). 선택된 탭은 베이지 알약 배경이에요.
+// 하단 탭바 (홈 · 탐색 · 협업 · 내 가게). Figma: 하얀 알약(radius 100) + 위쪽 1px #E8E3DD 선, 그림자 없음.
+// 선택된 탭은 sand 알약 배경 + 16 Bold 글자, 선택 안 된 탭은 15 Regular text-sub.
 import { Pressable, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { Ionicons } from '@expo/vector-icons';
-import { C } from '@/lib/colors';
+import { Icon, type IconName } from './icons';
 import { Txt } from './ui';
 
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
-
 const TABS: Record<string, { label: string; icon: IconName; iconOn: IconName }> = {
-  home: { label: '홈', icon: 'home-outline', iconOn: 'home' },
-  explore: { label: '탐색', icon: 'search-outline', iconOn: 'search' },
-  collab: { label: '협업', icon: 'people-outline', iconOn: 'people' },
-  mystore: { label: '내 가게', icon: 'storefront-outline', iconOn: 'storefront' },
+  home: { label: '홈', icon: 'tab-home', iconOn: 'tab-home-selected' },
+  explore: { label: '탐색', icon: 'tab-explore', iconOn: 'tab-explore-selected' },
+  collab: { label: '협업', icon: 'tab-collab', iconOn: 'tab-collab-selected' },
+  mystore: { label: '내 가게', icon: 'tab-mystore', iconOn: 'tab-mystore-selected' },
 };
 
 export function TabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
   return (
-    <View
-      className="flex-row rounded-t-3xl bg-white px-3 pt-2"
-      style={{
-        paddingBottom: Math.max(insets.bottom, 8),
-        shadowColor: '#47423E',
-        shadowOffset: { width: 0, height: -2 },
-        shadowOpacity: 0.08,
-        shadowRadius: 8,
-        elevation: 8,
-      }}
-      accessibilityRole="tablist"
-    >
-      {state.routes.map((route, i) => {
-        const tab = TABS[route.name];
-        if (!tab) return null;
-        const on = state.index === i;
-        return (
-          <Pressable
-            key={route.key}
-            onPress={() => navigateToTab(route.key)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={tab.label}
-            className="h-14 flex-1 items-center justify-center"
-          >
-            <View className={`flex-row items-center gap-1 rounded-full px-3 py-2 ${on ? 'bg-line' : ''}`}>
-              <Ionicons name={on ? tab.iconOn : tab.icon} size={20} color={on ? C.ink : C.sub} />
-              <Txt v={on ? 'bold' : 'xs'} tone={on ? 'ink' : 'sub'} className={on ? 'text-[13px]' : ''}>
-                {tab.label}
-              </Txt>
-            </View>
-          </Pressable>
-        );
-      })}
+    // 바깥: 양옆 20, 아래 12 (기기 아래 안전 영역이 더 크면 그만큼)
+    <View className="bg-white px-5" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
+      <View className="rounded-full border-t border-brand-line bg-white px-2 py-[5px]" accessibilityRole="tablist">
+        <View className="flex-row items-center justify-between px-[5px]">
+          {state.routes.map((route, i) => {
+            const tab = TABS[route.name];
+            if (!tab) return null;
+            const on = state.index === i;
+            return (
+              <Pressable
+                key={route.key}
+                onPress={() => navigateToTab(route.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={tab.label}
+                className={`flex-1 items-center overflow-hidden ${on ? 'gap-[3px] rounded-full bg-sand py-1' : 'gap-0.5'}`}
+              >
+                {/* 아이콘 칸 42x24. 아이콘이 더 크면 칸 밖은 잘려요(Figma와 같음) */}
+                <View className="h-6 w-[42px] items-center justify-center overflow-hidden rounded-xl">
+                  <Icon name={on ? tab.iconOn : tab.icon} />
+                </View>
+                <Txt v={on ? 'bold' : 'body'} tone={on ? 'ink' : 'sub'} numberOfLines={1}>
+                  {tab.label}
+                </Txt>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
     </View>
   );
 }

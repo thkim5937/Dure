@@ -22,22 +22,24 @@ import { useApp, type Form } from '@/state/AppContext';
 import { C } from '@/lib/colors';
 import { goBack } from '@/lib/nav';
 import { TIMES } from '@/data';
+import { Icon } from './icons';
 
 /* ---------- 글자 ---------- */
 
 // 글자 크기·굵기는 v, 색은 tone으로 고르고, className에는 여백·정렬만 넣어요.
 // (같은 속성을 className 두 군데서 정하면 어느 쪽이 이길지 알기 어려워서 나눴어요)
+// Figma 글자 스타일: 24 Bold · 16 Bold · 15 Regular, 줄 높이 1.4배 (RN은 px로 적어야 해서 계산한 값)
 const VARIANTS = {
-  body: 'text-base leading-6',
-  bold: 'text-base font-bold leading-6',
-  medium: 'text-base font-medium leading-6',
+  body: 'text-[15px] leading-[21px]',
+  bold: 'text-base font-bold leading-[22px]',
+  medium: 'text-[15px] leading-[21px]',
   sm: 'text-sm leading-5',
   xs: 'text-[13px] leading-5',
   tiny: 'text-[10px] leading-3',
   h18: 'text-lg font-bold leading-7',
   h20: 'text-xl font-bold leading-7',
   h22: 'text-[22px] font-bold leading-8',
-  h24: 'text-2xl font-bold leading-8',
+  h24: 'text-2xl font-bold leading-[34px]',
   h28: 'text-[28px] font-bold leading-9',
   big: 'text-5xl font-bold leading-[56px]',
 } as const;
@@ -47,7 +49,15 @@ const TONES = {
   brand: 'text-brand',
   white: 'text-white',
   soft: 'text-brand-soft',
+  mid: 'text-mid',
+  cream: 'text-cream',
 } as const;
+
+// 글꼴: Noto Sans KR. RN에서는 굵기마다 글꼴 파일(family)이 따로라서 font-bold가 있으면 Bold 파일을 써요.
+// Text를 직접 쓰는 곳은 이 파일뿐이라 Txt와 TextInput에만 적용하면 앱 전체에 적용돼요.
+const FONT_REGULAR = 'NotoSansKR_400Regular';
+const FONT_BOLD = 'NotoSansKR_700Bold';
+const fontFor = (cls: string) => (/\bfont-bold\b/.test(cls) ? FONT_BOLD : FONT_REGULAR);
 
 export type TxtProps = TextProps & { v?: keyof typeof VARIANTS; tone?: keyof typeof TONES; className?: string };
 
@@ -59,7 +69,7 @@ export function Txt({ v = 'body', tone = 'ink', className = '', style, ...props 
     <Text
       className={`${VARIANTS[v]} ${TONES[tone]} ${className}`}
       lineBreakStrategyIOS="hangul-word"
-      style={[KEEP_WORDS, style]}
+      style={[{ fontFamily: fontFor(`${VARIANTS[v]} ${className}`) }, KEEP_WORDS, style]}
       {...props}
     />
   );
@@ -79,7 +89,10 @@ export function Header({
   right?: ReactNode;
 }) {
   return (
-    <View className="h-14 flex-row items-center gap-2 border-b border-hair bg-white px-5">
+    // Figma: 제목+필터 헤더(화면 06)는 아래 선이 없고, 나머지는 #E0E0E0 선이 있어요.
+    <View
+      className={`h-14 flex-row items-center gap-2 bg-white px-5 ${big && right ? '' : 'border-b border-divider'}`}
+    >
       {back && (
         <Pressable
           onPress={goBack}
@@ -88,10 +101,10 @@ export function Header({
           accessibilityLabel="뒤로"
           className="h-7 w-7 items-center justify-center"
         >
-          <Ionicons name="chevron-back" size={22} color={C.ink} />
+          <Icon name="icon-back" />
         </Pressable>
       )}
-      <Txt v={big ? 'h22' : 'h18'} className={big ? 'flex-1' : 'flex-1 text-center'} numberOfLines={1}>
+      <Txt v={big ? 'h24' : 'bold'} className={big ? 'flex-1' : 'flex-1 text-center'} numberOfLines={1}>
         {title}
       </Txt>
       {right ?? (back ? <View className="h-7 w-7" /> : null)}
@@ -152,7 +165,7 @@ export function CtaBar({ primary, secondary }: { primary: Action; secondary?: Ac
   const insets = useSafeAreaInsets();
   return (
     <View
-      className="gap-2 border-t border-hair bg-white px-5 pt-3"
+      className="gap-2 bg-white px-5 pt-3"
       style={{ paddingBottom: Math.max(insets.bottom, 12) }}
     >
       <Button
@@ -172,8 +185,8 @@ export function CtaBar({ primary, secondary }: { primary: Action; secondary?: Ac
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'dark';
 const BTN: Record<ButtonVariant, string> = {
-  primary: 'bg-brand border-brand',
-  secondary: 'bg-white border-line',
+  primary: 'bg-charcoal border-charcoal active:bg-charcoal-pressed active:border-charcoal-pressed',
+  secondary: 'bg-white border-cream active:bg-cream',
   ghost: 'bg-white border-line',
   dark: 'bg-ink border-ink',
 };
@@ -196,15 +209,18 @@ export function Button({
 }) {
   const filled = variant === 'primary' || variant === 'dark';
   const h = BTN_SIZE[size ?? (variant === 'ghost' ? 'xs' : 'lg')];
+  // 주 버튼·보조 버튼은 눌림 색이 따로 있어서 투명도 효과는 나머지 버튼만 써요.
+  const fade = variant === 'primary' || variant === 'secondary' ? '' : 'active:opacity-80';
+  const tone = disabled && filled ? 'mid' : variant === 'secondary' ? 'sub' : filled ? 'white' : 'ink';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`items-center justify-center rounded-lg border ${disabled && filled ? 'border-fill bg-fill' : BTN[variant]} ${h} ${disabled ? (filled ? '' : 'opacity-40') : 'active:opacity-80'} ${className}`}
+      className={`items-center justify-center rounded-lg border ${disabled && filled ? 'border-brand-line bg-brand-line' : BTN[variant]} ${h} ${disabled ? (filled ? '' : 'opacity-40') : fade} ${className}`}
     >
-      <Txt v={filled ? 'bold' : 'body'} tone={disabled && filled ? 'sub' : filled ? 'white' : 'ink'}>
+      <Txt v={filled || variant === 'secondary' ? 'bold' : 'body'} tone={tone}>
         {label}
       </Txt>
     </Pressable>
@@ -216,7 +232,6 @@ export function Button({
 export function Chip({
   label,
   on = false,
-  dark = false,
   fill = false,
   badge,
   onPress,
@@ -228,11 +243,12 @@ export function Chip({
   badge?: string;
   onPress?: () => void;
 }) {
-  const color = on ? (dark ? 'border-ink bg-ink' : 'border-brand bg-brand') : 'border-line bg-white';
+  // Figma 칩: 선택 = charcoal 배경 + cream 글자, 기본 = 흰 배경 + sand 테두리. (dark 값은 이제 색 차이가 없어요)
+  const color = on ? 'border-charcoal bg-charcoal' : 'border-sand bg-white';
   const shape = fill ? 'flex-1 items-center' : 'px-3.5';
   const body = (
     <>
-      <Txt tone={on ? 'white' : 'ink'}>{label}</Txt>
+      <Txt tone={on ? 'cream' : 'ink'}>{label}</Txt>
       {badge && (
         <View className="absolute -right-1.5 -top-1.5 h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1">
           <Txt v="tiny" tone="white">
@@ -242,13 +258,13 @@ export function Chip({
       )}
     </>
   );
-  if (!onPress) return <View className={`h-10 justify-center rounded-full border ${color} ${shape}`}>{body}</View>;
+  if (!onPress) return <View className={`justify-center rounded-[20px] border py-2 ${color} ${shape}`}>{body}</View>;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
-      className={`h-10 justify-center rounded-full border ${color} ${shape} active:opacity-80`}
+      className={`justify-center rounded-[20px] border py-2 ${color} ${shape} active:opacity-80`}
     >
       {body}
     </Pressable>
@@ -322,7 +338,8 @@ export function AddChip({ onAdd, label }: { onAdd: (v: string) => void; label: s
       placeholderTextColor={C.sub}
       accessibilityLabel={label}
       returnKeyType="done"
-      className="h-10 w-32 rounded-full border border-ink bg-white px-3.5 text-base text-ink"
+      className="h-10 w-32 rounded-full border border-ink bg-white px-3.5 text-[15px] text-ink"
+      style={{ fontFamily: FONT_REGULAR }}
     />
   );
 }
@@ -346,20 +363,25 @@ export function Field({
   multiline?: boolean;
   keyboardType?: KeyboardTypeOptions;
 }) {
+  const [focused, setFocused] = useState(false);
   return (
     <View className="gap-1.5">
       <Txt v="bold">{label}</Txt>
       <TextInput
         value={value}
         onChangeText={onChangeText}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholder={placeholder}
-        placeholderTextColor={C.sub}
+        placeholderTextColor={C.textSub}
         secureTextEntry={secure}
         multiline={multiline}
         keyboardType={keyboardType}
         autoCapitalize="none"
         textAlignVertical={multiline ? 'top' : 'center'}
-        className={`rounded-md border border-line bg-white px-3 text-base text-ink ${multiline ? 'h-[116px] py-3' : 'h-12'}`}
+        // Figma 입력칸: 테두리 #BFBFBF, 포커스일 때 text sub 색 테두리
+        className={`rounded-lg border bg-white px-3 text-[15px] text-ink ${focused ? 'border-text-sub' : 'border-outline'} ${multiline ? 'h-[116px] py-3' : 'h-12'}`}
+        style={{ fontFamily: FONT_REGULAR }}
       />
     </View>
   );
@@ -392,7 +414,7 @@ export function TimeSelect({
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={label}
-        className="h-12 flex-1 flex-row items-center justify-between rounded-lg border border-line bg-white px-3"
+        className="h-12 flex-1 flex-row items-center justify-between rounded-lg border border-outline bg-white px-3"
       >
         <Txt tone={value ? 'ink' : 'sub'}>{value || label}</Txt>
         <Ionicons name="chevron-down" size={20} color={C.ink} />
@@ -571,7 +593,7 @@ export function Card({
   gap = 8,
   selected = false,
   border = 'hair',
-  bg = 'fill',
+  bg = 'white', // Figma 기본 카드: 흰 배경 + 1px #E8E3DD 테두리 + 둥글기 12 + 안쪽 여백 16
   row = false,
   style,
   accessibilityLabel,

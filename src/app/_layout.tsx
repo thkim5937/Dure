@@ -8,11 +8,17 @@ import { SessionProvider } from '@/state/session';
 import { DemoFlowProvider } from '@/state/demoFlow';
 import { ToastHost } from '@/components/ui';
 import { runApiSelfCheck } from '@/lib/apiSelfCheck';
+import { useFonts, NotoSansKR_400Regular, NotoSansKR_700Bold } from '@expo-google-fonts/noto-sans-kr';
 
 export default function RootLayout() {
+  // Noto Sans KR 불러오기. 글꼴 적용은 ui.tsx의 Txt가 해요.
+  const [fontsLoaded, fontError] = useFonts({ NotoSansKR_400Regular, NotoSansKR_700Bold });
+
   useEffect(() => {
     if (process.env.EXPO_PUBLIC_API_SELFCHECK === '1') runApiSelfCheck();
   }, []);
+
+  if (!fontsLoaded && !fontError) return null;
 
   return (
     <SessionProvider>
