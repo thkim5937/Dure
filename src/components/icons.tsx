@@ -22,5 +22,9 @@ export type IconName = keyof typeof XML;
 
 /** size를 안 주면 SVG 파일에 적힌 원래 크기로 그려요. */
 export function Icon({ name, size }: { name: IconName; size?: number }) {
-  return <SvgXml xml={XML[name]} width={size} height={size} />;
+  const xml = XML[name];
+  const w = Number(/<svg[^>]*?\swidth="([\d.]+)"/.exec(xml)![1]);
+  const h = Number(/<svg[^>]*?\sheight="([\d.]+)"/.exec(xml)![1]);
+  // 항상 숫자 width/height를 넘겨요. 안 그러면 부모 100%로 늘어나요(preserveAspectRatio="none").
+  return <SvgXml xml={xml} width={size ? (size * w) / h : w} height={size ?? h} />;
 }
