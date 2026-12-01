@@ -1,4 +1,4 @@
-// 하단 탭바 (홈 · 탐색 · 협업 · 내 가게). 선택된 탭은 파란색이에요.
+// 하단 탭바 (홈 · 탐색 · 협업 · 내 가게). 선택된 탭은 베이지 알약 배경이에요.
 import { Pressable, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,8 +17,15 @@ const TABS: Record<string, { label: string; icon: IconName; iconOn: IconName }> 
 export function TabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
   return (
     <View
-      className="flex-row border-t border-hair bg-white px-2"
-      style={{ paddingBottom: Math.max(insets.bottom, 8) }}
+      className="flex-row rounded-t-3xl bg-white px-3 pt-2"
+      style={{
+        paddingBottom: Math.max(insets.bottom, 8),
+        shadowColor: '#47423E',
+        shadowOffset: { width: 0, height: -2 },
+        shadowOpacity: 0.08,
+        shadowRadius: 8,
+        elevation: 8,
+      }}
       accessibilityRole="tablist"
     >
       {state.routes.map((route, i) => {
@@ -32,12 +39,14 @@ export function TabBar({ state, navigateToTab, insets }: BottomTabBarProps) {
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             accessibilityLabel={tab.label}
-            className="h-14 flex-1 items-center justify-center gap-0.5"
+            className="h-14 flex-1 items-center justify-center"
           >
-            <Ionicons name={on ? tab.iconOn : tab.icon} size={20} color={on ? C.brand : C.sub} />
-            <Txt v="xs" tone={on ? 'brand' : 'sub'}>
-              {tab.label}
-            </Txt>
+            <View className={`flex-row items-center gap-1 rounded-full px-3 py-2 ${on ? 'bg-line' : ''}`}>
+              <Ionicons name={on ? tab.iconOn : tab.icon} size={20} color={on ? C.ink : C.sub} />
+              <Txt v={on ? 'bold' : 'xs'} tone={on ? 'ink' : 'sub'} className={on ? 'text-[13px]' : ''}>
+                {tab.label}
+              </Txt>
+            </View>
           </Pressable>
         );
       })}

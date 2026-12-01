@@ -88,7 +88,7 @@ export function Header({
           accessibilityLabel="뒤로"
           className="h-7 w-7 items-center justify-center"
         >
-          <Ionicons name="arrow-back" size={22} color={C.ink} />
+          <Ionicons name="chevron-back" size={22} color={C.ink} />
         </Pressable>
       )}
       <Txt v={big ? 'h22' : 'h18'} className={big ? 'flex-1' : 'flex-1 text-center'} numberOfLines={1}>
@@ -173,7 +173,7 @@ export function CtaBar({ primary, secondary }: { primary: Action; secondary?: Ac
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'dark';
 const BTN: Record<ButtonVariant, string> = {
   primary: 'bg-brand border-brand',
-  secondary: 'bg-white border-ink',
+  secondary: 'bg-white border-line',
   ghost: 'bg-white border-line',
   dark: 'bg-ink border-ink',
 };
@@ -202,9 +202,9 @@ export function Button({
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`items-center justify-center rounded-lg border ${BTN[variant]} ${h} ${disabled ? 'opacity-40' : 'active:opacity-80'} ${className}`}
+      className={`items-center justify-center rounded-lg border ${disabled && filled ? 'border-fill bg-fill' : BTN[variant]} ${h} ${disabled ? (filled ? '' : 'opacity-40') : 'active:opacity-80'} ${className}`}
     >
-      <Txt v={filled ? 'bold' : 'body'} tone={filled ? 'white' : 'ink'}>
+      <Txt v={filled ? 'bold' : 'body'} tone={disabled && filled ? 'sub' : filled ? 'white' : 'ink'}>
         {label}
       </Txt>
     </Pressable>
@@ -359,7 +359,7 @@ export function Field({
         keyboardType={keyboardType}
         autoCapitalize="none"
         textAlignVertical={multiline ? 'top' : 'center'}
-        className={`rounded-lg border border-line bg-white px-3 text-base text-ink ${multiline ? 'h-[116px] py-3' : 'h-12'}`}
+        className={`rounded-md border border-line bg-white px-3 text-base text-ink ${multiline ? 'h-[116px] py-3' : 'h-12'}`}
       />
     </View>
   );
@@ -570,8 +570,8 @@ export function Card({
   pad = 'lg',
   gap = 8,
   selected = false,
-  border = 'line',
-  bg = 'white',
+  border = 'hair',
+  bg = 'fill',
   row = false,
   style,
   accessibilityLabel,
