@@ -4,7 +4,7 @@
 // + app/domain/recommendation_v12_rules.py:32-35 (CATEGORIES, 데모 시드가 쓰는 코드: flower·pottery 등)
 const CATEGORY_KO: Record<string, string> = {
   cafe: '카페', // openapi
-  bakery: '빵집', // openapi, v12
+  bakery: '베이커리', // openapi, v12
   restaurant: '식당', // openapi, v12
   bookstore: '서점', // openapi, v12
   flower_shop: '꽃집', // openapi
