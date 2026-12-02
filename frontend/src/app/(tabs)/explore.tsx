@@ -30,6 +30,7 @@ function Recommendations() {
     useDemoFlow();
   const [chip, setChip] = useState('전체');
   const [query, setQuery] = useState('');
+  const [more, setMore] = useState(false);
   const loaded = recommendations !== null;
   // 탭에 들어올 때마다 확인하되, 이미 받았으면 다시 부르지 않아요. (오류 후에는 다시 시도 버튼으로만)
   useFocusEffect(
@@ -57,12 +58,14 @@ function Recommendations() {
   } else if (emptyMsg) body = <Txt tone="sub">{emptyMsg}</Txt>;
   else {
     const q = query.trim().toLowerCase();
-    const items = (recommendations?.items ?? []).filter(
-      (it) =>
-        (chip === '전체' || categoryLabel(it.category) === chip) &&
-        (!q || [it.business_name, categoryLabel(it.category), it.district].some((v) => v?.toLowerCase().includes(q))),
+    const matches = (cat: string, fields: (string | null | undefined)[]) =>
+      (chip === '전체' || cat === chip) && (!q || fields.some((v) => v?.toLowerCase().includes(q)));
+    const items = (recommendations?.items ?? []).filter((it) =>
+      matches(categoryLabel(it.category), [it.business_name, categoryLabel(it.category), it.district]),
     );
-    body = items.length ? (
+    // 서버 추천은 최대 3곳이라, "더 보기"는 '예시' 표시를 단 고정 데이터를 보여줘요
+    const examples = Object.values(STORES).filter((s) => matches(s.cat, [s.name, s.cat]));
+    body = (
       <View className="gap-3">
         {items.map((it) => (
           <Card
@@ -88,9 +91,29 @@ function Recommendations() {
             <Icon name="icon-chevron-right" size={24} />
           </Card>
         ))}
+        {items.length ? null : <Txt tone="sub">{q ? '검색 결과가 없어요' : '이 업종의 추천 가게가 아직 없어요'}</Txt>}
+        {more ? (
+          examples.map((s) => (
+            <Card
+              key={`fixed-${s.id}`}
+              row
+              gap={12}
+              onPress={() => router.push(`/store/${s.id}`)}
+              accessibilityLabel={`${s.name} 가게 프로필`}
+            >
+              <View className="h-11 w-11 rounded-full bg-sand" />
+              <View className="flex-1 gap-1">
+                <Txt v="bold">{s.name}</Txt>
+                <Txt tone="sub">{s.cat}</Txt>
+                <Tag label="예시" />
+              </View>
+              <Icon name="icon-chevron-right" size={24} />
+            </Card>
+          ))
+        ) : (
+          <Button label="추천 파트너 더 보기" variant="ghost" onPress={() => setMore(true)} />
+        )}
       </View>
-    ) : (
-      <Txt tone="sub">{q ? '검색 결과가 없어요' : '이 업종의 추천 가게가 아직 없어요'}</Txt>
     );
   }
   return (
