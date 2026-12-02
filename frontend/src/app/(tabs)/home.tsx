@@ -1,41 +1,82 @@
-// 05 홈
+// 05 홈 — live Figma 기준
+import { useCallback } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useApp } from '@/state/AppContext';
 import { STORES, type StoreId } from '@/data';
-import { Button, Card, Placeholder, Screen, Txt } from '@/components/ui';
+import { useDemoFlow } from '@/state/demoFlow';
+import { categoryLabel, reasonLabel } from '@/lib/labels';
+import { C } from '@/lib/colors';
+import { Button, Card, Screen, Txt } from '@/components/ui';
+
+// Figma 사진 자리: #F2F2F2 + #BFBFBF 테두리 (공통 Placeholder는 색이 달라서 여기서 그려요)
+function Photo({ width, height }: { width?: number; height: number }) {
+  return (
+    <View
+      className="items-center justify-center rounded-lg border border-outline"
+      style={{ width, height, backgroundColor: '#F2F2F2' }}
+    >
+      <Txt tone="sub">사진</Txt>
+    </View>
+  );
+}
+
+const OUTLINE = { borderColor: C.outline };
 
 export default function Home() {
   const { state, update } = useApp();
+  const { myBusiness, recommendations, loadRecommendations } = useDemoFlow();
+  const loaded = recommendations !== null;
+  // 탐색 탭과 같은 조건: 내 가게가 있고 아직 받은 목록이 없을 때만 불러요.
+  useFocusEffect(
+    useCallback(() => {
+      if (myBusiness && !loaded) loadRecommendations();
+    }, [myBusiness, loaded, loadRecommendations]),
+  );
+
+  const items = recommendations?.items ?? [];
+  // 불러오는 중·오류·빈 목록이면 고정 예시 카드를 보여줘서 화면이 비지 않게 해요.
+  const partners = items.length
+    ? items.slice(0, 2).map((it) => ({
+        id: String(it.business_id),
+        name: it.business_name,
+        meta: [categoryLabel(it.category), it.district].filter(Boolean).join(' · '),
+        note: it.reason_codes[0] ? reasonLabel(it.reason_codes[0]) : null,
+      }))
+    : (['gyeol', 'moa'] as StoreId[]).map((id) => ({
+        id,
+        name: STORES[id].name,
+        meta: STORES[id].cat,
+        note: id === 'moa' ? '지난 수락 이력' : STORES[id].badge,
+      }));
+
   return (
-    <Screen title="홈" back={false} big inTab>
-      <View>
-        <Txt v="h20">{state.form.storeName || '성수 봄빵 베이커리'} 사장님</Txt>
-        <Txt tone="sub">오늘 추천 협업 파트너가 3곳 있어요</Txt>
+    <Screen title="홈" back={false} big inTab gap={20}>
+      <View className="gap-0.5">
+        <Txt v="bold">{myBusiness?.name ?? (state.form.storeName || '성수 봄빵 베이커리')} 사장님</Txt>
+        <Txt tone="sub">오늘 추천 협업 파트너가 {items.length || 3}곳 있어요</Txt>
       </View>
 
-      <Txt v="h18">AI 추천 협업 파트너</Txt>
+      <Txt v="bold">AI 추천 협업 파트너</Txt>
       <View className="flex-row gap-3">
-        {(['gyeol', 'moa'] as StoreId[]).map((id) => {
-          const s = STORES[id];
-          return (
-            <View key={id} className="flex-1">
-              <Card
-                pad="md"
-                gap={6}
-                onPress={() => router.push(`/store/${id}`)}
-                accessibilityLabel={`${s.name} 가게 프로필`}
-              >
-                <Placeholder label="사진" height={72} />
-                <Txt v="bold">{s.name}</Txt>
-                <Txt tone="sub">
-                  {s.cat} · {s.walk}
-                </Txt>
-                <Txt>{id === 'moa' ? '지난 수락 이력' : s.badge}</Txt>
-              </Card>
-            </View>
-          );
-        })}
+        {partners.map((p) => (
+          <View key={p.id} className="flex-1">
+            <Card
+              pad="md"
+              gap={6}
+              style={[OUTLINE, { flexGrow: 1 }]}
+              onPress={() => router.push(`/store/${p.id}`)}
+              accessibilityLabel={`${p.name} 가게 프로필`}
+            >
+              <Photo height={72} />
+              <Txt v="bold">{p.name}</Txt>
+              <Txt tone="sub">{p.meta}</Txt>
+              {p.note ? <Txt>{p.note}</Txt> : null}
+            </Card>
+          </View>
+        ))}
+        {/* 추천이 1곳뿐이어도 카드 폭은 절반으로 */}
+        {partners.length === 1 && <View className="flex-1" />}
       </View>
       <Button
         label="AI 추천 파트너 전체 보기"
@@ -45,15 +86,15 @@ export default function Home() {
         }}
       />
 
-      <Txt v="h18">새로운 협업 기회</Txt>
-      <Card pad="md" row gap={12} onPress={() => router.push('/post/0')}>
-        <Placeholder label="사진" width={48} height={48} />
+      <Txt v="bold">새로운 협업 기회</Txt>
+      <Card pad="md" row gap={12} style={OUTLINE} onPress={() => router.push('/post/0')}>
+        <Photo width={48} height={48} />
         <View className="flex-1">
           <Txt v="bold">봄 한정 상품 같이 만들 가게 구해요</Txt>
           <Txt tone="sub">가죽공방 결 · 러브콜 3개</Txt>
         </View>
       </Card>
-      <Card pad="md" gap={2}>
+      <Card pad="md" gap={2} style={OUTLINE}>
         <Txt v="bold">이번 주 동네 소식</Txt>
         <Txt tone="sub">성수 플리마켓 4월 12일 · 봄 시즌 협업 적기</Txt>
       </Card>
