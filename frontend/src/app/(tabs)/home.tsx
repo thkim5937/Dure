@@ -35,13 +35,20 @@ export default function Home() {
   );
 
   const items = recommendations?.items ?? [];
+  const firstCode = items[0]?.reason_codes[0];
+  const firstNote = firstCode ? reasonLabel(firstCode) : null;
+  // 두 번째 카드는 첫 카드와 다른 이유를 먼저 보여주고, 없으면 자기 첫 이유를 써요.
+  const noteFor = (codes: string[], i: number) => {
+    const labels = codes.map(reasonLabel);
+    return (i === 1 ? labels.find((l) => l !== firstNote) : undefined) ?? labels[0] ?? null;
+  };
   // 불러오는 중·오류·빈 목록이면 고정 예시 카드를 보여줘서 화면이 비지 않게 해요.
   const partners = items.length
-    ? items.slice(0, 2).map((it) => ({
+    ? items.slice(0, 2).map((it, i) => ({
         id: String(it.business_id),
         name: it.business_name,
         meta: [categoryLabel(it.category), it.district].filter(Boolean).join(' · '),
-        note: it.reason_codes[0] ? reasonLabel(it.reason_codes[0]) : null,
+        note: noteFor(it.reason_codes, i),
       }))
     : (['gyeol', 'moa'] as StoreId[]).map((id) => ({
         id,
