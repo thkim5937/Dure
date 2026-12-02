@@ -8,12 +8,17 @@ import { goTab } from '@/lib/nav';
 export default function ReceivedRequest() {
   const { idx } = useLocalSearchParams<{ idx: string }>();
   const { update, toast } = useApp();
-  const req = RECEIVED_REQUESTS[Number(idx)] ?? RECEIVED_REQUESTS[0];
+  const reqIdx = RECEIVED_REQUESTS[Number(idx)] ? Number(idx) : 0;
+  const req = RECEIVED_REQUESTS[reqIdx];
   const s = STORES[req.storeId];
 
   const accept = () => {
-    // TODO: 요청 수락 API
-    update({ storeId: req.storeId, activeCollab: null });
+    // 수락은 앱 안의 데모 상태에만 남겨요 (서버 연동 없음)
+    update((st) => ({
+      storeId: req.storeId,
+      activeCollab: null,
+      acceptedRecv: st.acceptedRecv.includes(reqIdx) ? st.acceptedRecv : [...st.acceptedRecv, reqIdx],
+    }));
     router.replace('/match');
   };
   const reject = () => {

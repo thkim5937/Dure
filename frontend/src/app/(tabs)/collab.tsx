@@ -54,6 +54,15 @@ export default function CollabTab() {
     ...SAMPLE_SENT,
   ];
 
+  // 수락한 요청은 받은 요청에서 빼고, 최근에 수락한 것부터 진행에 보여줘요
+  const accepted = [...state.acceptedRecv].reverse().map((i) => RECEIVED_REQUESTS[i]);
+  const matches = MATCHES.filter((m) => !accepted.some((r) => r.storeId === m.storeId));
+  const newCount = RECEIVED_REQUESTS.filter((r, i) => r.isNew && !state.acceptedRecv.includes(i)).length;
+  const openIdeas = (storeId: (typeof MATCHES)[number]['storeId']) => {
+    update({ storeId, activeCollab: null });
+    router.push('/ideas');
+  };
+
   return (
     <Screen title="협업" back={false} big inTab gap={20}>
       {/* 네 칩을 한 줄에 똑같이 나눠 담아요 (좁은 폰에서도 줄바꿈 없이) */}
@@ -64,7 +73,7 @@ export default function CollabTab() {
             label={label}
             fill
             on={f === k}
-            badge={k === 'doing' && f !== 'doing' ? '1' : undefined}
+            badge={k === 'doing' && f !== 'doing' ? String(1 + state.acceptedRecv.length) : undefined}
             onPress={() => update({ collabFilter: k })}
           />
         ))}
@@ -72,16 +81,18 @@ export default function CollabTab() {
 
       {f === 'recv' && (
         <>
-          <Txt v="bold">받은 요청 {RECEIVED_REQUESTS.filter((r) => r.isNew).length}건</Txt>
-          {RECEIVED_REQUESTS.map((r, i) => (
-            <ListCard
-              key={r.storeId}
-              title={STORES[r.storeId].name}
-              detail={r.detail}
-              right={<Icon name="icon-plane" />}
-              onPress={() => router.push(`/received/${i}`)}
-            />
-          ))}
+          <Txt v="bold">받은 요청 {newCount}건</Txt>
+          {RECEIVED_REQUESTS.map((r, i) =>
+            state.acceptedRecv.includes(i) ? null : (
+              <ListCard
+                key={r.storeId}
+                title={STORES[r.storeId].name}
+                detail={r.detail}
+                right={<Icon name="icon-plane" />}
+                onPress={() => router.push(`/received/${i}`)}
+              />
+            ),
+          )}
         </>
       )}
 
@@ -97,6 +108,14 @@ export default function CollabTab() {
       {f === 'doing' && (
         <>
           <Txt v="bold">매치</Txt>
+          {accepted.map((r) => (
+            <ListCard
+              key={r.storeId}
+              title={STORES[r.storeId].name}
+              detail={r.detail}
+              onPress={() => openIdeas(r.storeId)}
+            />
+          ))}
           {currentRequest && (
             <ListCard
               title={currentRequest.businessName}
@@ -104,15 +123,12 @@ export default function CollabTab() {
               onPress={() => router.push('/ideas')}
             />
           )}
-          {MATCHES.map((m) => (
+          {matches.map((m) => (
             <ListCard
               key={m.storeId}
               title={STORES[m.storeId].name}
               detail={m.detail}
-              onPress={() => {
-                update({ storeId: m.storeId, activeCollab: null });
-                router.push('/ideas');
-              }}
+              onPress={() => openIdeas(m.storeId)}
             />
           ))}
           <Txt v="bold" className="mt-11">

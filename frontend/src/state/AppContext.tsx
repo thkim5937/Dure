@@ -63,6 +63,7 @@ export type AppState = {
   sentList: SentRequest[];
   boardCat: string;
   collabFilter: CollabFilter;
+  acceptedRecv: number[]; // 수락한 받은 요청의 RECEIVED_REQUESTS 인덱스 (수락한 순서)
   // 아이디어 (12)
   ideas: number[];
   ideaSel: number;
@@ -129,6 +130,7 @@ export const createInitialState = (): AppState => ({
   sentList: [],
   boardCat: '전체',
   collabFilter: 'recv',
+  acceptedRecv: [],
   ideas: [0, 1, 2, 3],
   ideaSel: 0,
   poolNext: 4,
