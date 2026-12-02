@@ -250,8 +250,8 @@ export function Chip({
     <>
       <Txt tone={on ? 'cream' : 'ink'}>{label}</Txt>
       {badge && (
-        <View className="absolute -right-1.5 -top-1.5 h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1">
-          <Txt v="tiny" tone="white">
+        <View className="absolute -right-2 -top-2 h-[21px] min-w-6 items-center justify-center rounded-full bg-charcoal px-1">
+          <Txt tone="white">
             {badge}
           </Txt>
         </View>
