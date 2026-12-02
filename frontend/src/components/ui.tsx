@@ -574,16 +574,16 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <View className="h-11 flex-row rounded-lg border border-line" accessibilityRole="tablist">
+    <View className="h-11 flex-row rounded-lg border border-outline" accessibilityRole="tablist">
       {options.map((o) => (
         <Pressable
           key={o}
           onPress={() => onChange(o)}
           accessibilityRole="tab"
           accessibilityState={{ selected: value === o }}
-          className={`flex-1 items-center justify-center rounded-lg ${value === o ? 'bg-brand' : ''}`}
+          className={`flex-1 items-center justify-center rounded-lg ${value === o ? 'bg-charcoal' : ''}`}
         >
-          <Txt v={value === o ? 'bold' : 'body'} tone={value === o ? 'white' : 'ink'}>
+          <Txt v="bold" tone={value === o ? 'white' : 'ink'}>
             {o}
           </Txt>
         </Pressable>

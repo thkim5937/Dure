@@ -11,6 +11,20 @@ import { Button, Card, ChipGroup, CtaBar, FormField, Screen, Segmented, TitleRow
 
 type Mode = 'AI 추천' | '직접 설정';
 const MODES: readonly Mode[] = ['AI 추천', '직접 설정'];
+const CARD_RADIUS = { borderRadius: 16 };
+
+function Intro() {
+  return (
+    <>
+      <Txt v="h24">어떤 협업을 해보고 싶으세요?</Txt>
+      <Txt tone="sub">원하는 방식을 골라보세요.</Txt>
+    </>
+  );
+}
+
+function Footnote() {
+  return <Txt tone="sub">추천은 참고용이에요. 마음에 드는 아이디어가 없으면 직접 입력할 수 있어요.</Txt>;
+}
 
 function AiIdeas() {
   const { state, update } = useApp();
@@ -20,7 +34,13 @@ function AiIdeas() {
         const idea = IDEA_POOL[ix];
         const on = state.ideaSel === i;
         return (
-          <Card key={ix} gap={2} selected={on} onPress={() => update({ ideaSel: i })} accessibilityLabel={idea.title}>
+          <Card
+            key={ix}
+            style={CARD_RADIUS}
+            selected={on}
+            onPress={() => update({ ideaSel: i })}
+            accessibilityLabel={idea.title}
+          >
             <TitleRow title={idea.title} aside={on ? '선택됨' : null} />
             <Txt>{idea.desc}</Txt>
             <Txt tone="sub">{idea.meta}</Txt>
@@ -147,16 +167,21 @@ function ServerIdeas({ request }: { request: CurrentRequest }) {
     }
   };
 
+  const notReady = () => toast('(구현 예정)');
+
   return (
     <Screen
       title="AI 협업 아이디어"
-      gap={12}
+      gap={20}
       footer={
         <CtaBar
           primary={{ label: '이 방향으로 협업 진행하기', onPress: proceed, disabled: !cached || sel === null || saving }}
+          secondary={{ label: '직접 아이디어 입력하기', onPress: notReady }}
         />
       }
     >
+      <Segmented options={MODES} value="AI 추천" onChange={(m) => m === '직접 설정' && notReady()} />
+      <Intro />
       {loading && <Txt tone="sub">AI가 협업 아이디어를 만들고 있어요. 10초쯤 걸릴 수 있어요.</Txt>}
       {notAccepted && (
         <View className="gap-2">
@@ -169,7 +194,7 @@ function ServerIdeas({ request }: { request: CurrentRequest }) {
         return (
           <Card
             key={idea.idea_id}
-            gap={2}
+            style={CARD_RADIUS}
             selected={on}
             onPress={() => setSel(idea.idea_id)}
             accessibilityLabel={idea.title}
@@ -180,6 +205,7 @@ function ServerIdeas({ request }: { request: CurrentRequest }) {
           </Card>
         );
       })}
+      {cached && <Footnote />}
       {cached && <Txt tone="sub">{cached.disclosure}</Txt>}
     </Screen>
   );
@@ -211,7 +237,7 @@ function FixedIdeas() {
   return (
     <Screen
       title={mode === 'AI 추천' ? 'AI 협업 아이디어' : '협업 방향 직접 설정'}
-      gap={12}
+      gap={20}
       footer={
         <CtaBar
           primary={{ label: '이 방향으로 협업 진행하기', onPress: proceed }}
@@ -224,7 +250,15 @@ function FixedIdeas() {
       }
     >
       <Segmented options={MODES} value={mode} onChange={setMode} />
-      {mode === 'AI 추천' ? <AiIdeas /> : <CustomDirection />}
+      {mode === 'AI 추천' ? (
+        <>
+          <Intro />
+          <AiIdeas />
+          <Footnote />
+        </>
+      ) : (
+        <CustomDirection />
+      )}
     </Screen>
   );
 }
