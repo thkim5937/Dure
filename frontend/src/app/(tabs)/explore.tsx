@@ -1,12 +1,13 @@
 // 06 맞춤 추천 · 17 모집 게시판 (탐색 탭 안에서 위쪽 밑줄 탭으로 전환) — live Figma 기준
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Image, Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useApp, type ExploreMode } from '@/state/AppContext';
 import { POSTS, STORES } from '@/data';
 import { useDemoFlow } from '@/state/demoFlow';
 import { categoryLabel, reasonLabel } from '@/lib/labels';
 import { userMessage } from '@/lib/api';
+import { C } from '@/lib/colors';
 import { Button, Card, Chip, Screen, Tag, Txt } from '@/components/ui';
 import { Icon } from '@/components/icons';
 
@@ -28,6 +29,7 @@ function Recommendations() {
   const { myBusiness, myBusinessLoading, myBusinessError, recommendations, recommendationsLoading, recommendationsError, loadRecommendations } =
     useDemoFlow();
   const [chip, setChip] = useState('전체');
+  const [query, setQuery] = useState('');
   const loaded = recommendations !== null;
   // 탭에 들어올 때마다 확인하되, 이미 받았으면 다시 부르지 않아요. (오류 후에는 다시 시도 버튼으로만)
   useFocusEffect(
@@ -54,7 +56,12 @@ function Recommendations() {
     );
   } else if (emptyMsg) body = <Txt tone="sub">{emptyMsg}</Txt>;
   else {
-    const items = (recommendations?.items ?? []).filter((it) => chip === '전체' || categoryLabel(it.category) === chip);
+    const q = query.trim().toLowerCase();
+    const items = (recommendations?.items ?? []).filter(
+      (it) =>
+        (chip === '전체' || categoryLabel(it.category) === chip) &&
+        (!q || [it.business_name, categoryLabel(it.category), it.district].some((v) => v?.toLowerCase().includes(q))),
+    );
     body = items.length ? (
       <View className="gap-3">
         {items.map((it) => (
@@ -83,32 +90,44 @@ function Recommendations() {
         ))}
       </View>
     ) : (
-      <Txt tone="sub">이 업종의 추천 가게가 아직 없어요</Txt>
+      <Txt tone="sub">{q ? '검색 결과가 없어요' : '이 업종의 추천 가게가 아직 없어요'}</Txt>
     );
   }
-  const notReady = () => toast('(구현 예정)');
   return (
     <>
-      <Pressable
-        onPress={notReady}
-        accessibilityRole="search"
-        accessibilityLabel="업종 검색"
-        className="h-12 flex-row items-center gap-2 rounded-lg border border-outline bg-white px-3"
-      >
-        <View className="flex-1">
-          <Txt tone="sub">어떤 업종을 찾고 계신가요?</Txt>
-        </View>
+      <View className="h-12 flex-row items-center gap-2 rounded-lg border border-outline bg-white px-3">
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="어떤 업종을 찾고 계신가요?"
+          placeholderTextColor={C.textSub}
+          returnKeyType="search"
+          autoCorrect={false}
+          autoCapitalize="none"
+          accessibilityLabel="가게 검색"
+          className="h-full flex-1 text-[15px] text-ink"
+          style={{ fontFamily: 'NotoSansKR_400Regular' }} // ui.tsx의 FONT_REGULAR (export 안 돼 있어요)
+        />
         <Icon name="icon-search" size={24} />
-      </Pressable>
+      </View>
       {/* 화면 가장자리까지 스크롤되게 좌우 여백(20)을 상쇄해요 */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled" // 키보드가 열려 있어도 칩이 한 번에 눌려요
         style={{ marginHorizontal: -20, flexGrow: 0 }}
         contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
       >
         {CHIPS.map((c) => (
-          <Chip key={c} label={c} on={chip === c} onPress={() => setChip(c)} />
+          <Chip
+            key={c}
+            label={c}
+            on={chip === c}
+            onPress={() => {
+              Keyboard.dismiss();
+              setChip(c);
+            }}
+          />
         ))}
       </ScrollView>
       {body}
