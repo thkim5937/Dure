@@ -1,8 +1,7 @@
 // 14 홍보 콘텐츠 아이디어: 게시물 · 스토리 · 문구
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { useApp, type ContentTab } from '@/state/AppContext';
 import { useDemoFlow } from '@/state/demoFlow';
 import { ApiError, userMessage } from '@/lib/api';
@@ -15,31 +14,125 @@ import {
   STORY_STEPS,
   STORY_TAGS,
   TONE_OPTIONS,
+  type Store,
 } from '@/data';
-import { Button, Card, ChipGroup, CtaBar, Placeholder, Screen, Segmented, TitleRow, Txt } from '@/components/ui';
+import { Button, Chip, ChipGroup, CtaBar, Placeholder, Screen, Segmented, Tag, TitleRow, Txt } from '@/components/ui';
+import { Icon } from '@/components/icons';
 import { copyText } from '@/lib/nav';
-import { C } from '@/lib/colors';
 
 const TABS: readonly ContentTab[] = ['게시물', '스토리', '문구'];
+// STORY_TAGS와 같은 순서예요. 선택 값은 짧은 태그(storyTag)로 저장해요.
+const STICKER_TEXTS = [
+  '봄 한정, 두 가게가 함께 만든 작은 선물',
+  '쿠폰 들고 이웃 가게 한 바퀴 돌아봐요',
+  '오늘만 함께하는 이웃 가게 혜택',
+  '함께 해요, 우리 동네 봄 나들이',
+];
 
-function PostTab({ caption, onCopy }: { caption: string; onCopy: () => void }) {
+type Action = { label: string; onPress: () => void; disabled?: boolean };
+
+/** 두 모드가 같이 쓰는 틀: 탭 · 안내 · 선택 옵션(보여주기만) · 탭 내용 */
+function ContentScreen({
+  tab,
+  onTab,
+  secondary,
+  children,
+}: {
+  tab: ContentTab;
+  onTab: (t: ContentTab) => void;
+  secondary: Action;
+  children: ReactNode;
+}) {
+  const { toast } = useApp();
+  const soon = () => toast('(구현 예정)');
+  return (
+    <Screen
+      title="홍보 콘텐츠"
+      gap={20}
+      footer={
+        <CtaBar primary={{ label: '협업 시작하기', onPress: () => router.push('/collab-detail') }} secondary={secondary} />
+      }
+    >
+      <Segmented options={TABS} value={tab} onChange={onTab} />
+      <View className="flex-row gap-3 rounded-xl border border-hair bg-cream p-5">
+        <Icon name="icon-info" />
+        <View className="flex-1 gap-1">
+          <Txt v="bold">AI 초안이에요</Txt>
+          <Txt tone="sub">생성된 홍보 문구를 확인하고 직접 고쳐서 쓸 수 있어요. 올리는 일은 앱 밖에서 해 주세요.</Txt>
+        </View>
+      </View>
+      <View className="gap-2">
+        <Txt v="bold">참고 자료 (선택)</Txt>
+        <Pressable
+          onPress={soon}
+          accessibilityRole="button"
+          accessibilityLabel="참고 자료 링크 입력"
+          className="h-12 justify-center rounded-lg border border-outline px-3 active:opacity-70"
+        >
+          <Txt tone="sub" numberOfLines={1}>
+            참고할 영상이나 게시물 링크를 붙여넣어요
+          </Txt>
+        </Pressable>
+        <Txt tone="sub">참고 자료를 올리면 AI가 분석해서 아이디어를 만들어 줘요</Txt>
+      </View>
+      <View className="gap-2">
+        <Txt v="bold">스타일 옵션 (선택)</Txt>
+        <View className="flex-row gap-2">
+          <Chip label="#보이스" onPress={soon} />
+          <Chip label="#댄스" onPress={soon} />
+        </View>
+        <Txt tone="sub">요즘 유행하는 음성이나 챌린지를 먼저 골라도 돼요</Txt>
+      </View>
+      {children}
+    </Screen>
+  );
+}
+
+function Pill({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" className="rounded-full bg-sand px-3.5 py-2 active:opacity-70">
+      <Txt>{label}</Txt>
+    </Pressable>
+  );
+}
+
+function PostTab({
+  title,
+  caption,
+  hashtags,
+  note,
+  onRewrite,
+}: {
+  title?: string;
+  caption: string;
+  hashtags: string[];
+  note?: string;
+  onRewrite: () => void;
+}) {
+  const { toast } = useApp();
   return (
     <>
-      <Placeholder label="이미지 영역" height={160} />
-      <Card gap={6}>
-        <Txt v="bold">문구 초안</Txt>
-        <View className="rounded-[10px] border border-hair p-2.5">
-          <Txt>{caption}</Txt>
+      <View className="gap-3 rounded-xl border border-hair bg-white p-5">
+        <Placeholder label="이미지 영역" height={160} />
+        {title ? <Txt v="bold">{title}</Txt> : null}
+        <Txt>{caption}</Txt>
+        <View className="flex-row flex-wrap gap-2">
+          {hashtags.map((t, i) => (
+            <Tag key={`${t}-${i}`} label={t} />
+          ))}
         </View>
-        <Txt tone="sub">{POST_HASHTAGS}</Txt>
-        <Button label="복사" variant="secondary" size="xs" onPress={onCopy} />
-      </Card>
+      </View>
+      {note ? <Txt tone="sub">{note}</Txt> : null}
+      <View className="flex-row gap-2">
+        <Pill label="직접 수정" onPress={() => toast('(구현 예정)')} />
+        <Pill label="문구 다시 만들기" onPress={onRewrite} />
+      </View>
     </>
   );
 }
 
-function StoryTab() {
-  const { state, update, toast } = useApp();
+function StoryTab({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { toast } = useApp();
   return (
     <>
       <View className="items-center">
@@ -48,15 +141,25 @@ function StoryTab() {
       <View className="gap-2">
         <Txt v="bold">스토리 구성</Txt>
         {STORY_STEPS.map(([t, d]) => (
-          <View key={t} className="gap-0.5 rounded-lg border border-line p-3">
+          <View key={t} className="gap-0.5 rounded-lg border border-outline p-2.5">
             <Txt v="bold">{t}</Txt>
             <Txt tone="sub">{d}</Txt>
           </View>
         ))}
       </View>
       <View className="gap-2">
-        <Txt v="bold">해시태그 문구 추천</Txt>
-        <ChipGroup options={STORY_TAGS} value={state.storyTag} onChange={(t) => update({ storyTag: t })} />
+        <Txt v="bold">스티커 문구 추천</Txt>
+        {STORY_TAGS.map((tag, i) => (
+          <Pressable
+            key={tag}
+            onPress={() => onChange(tag)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: value === tag }}
+            className={`rounded-xl border p-5 active:opacity-80 ${value === tag ? 'border-charcoal bg-cream' : 'border-sand bg-white'}`}
+          >
+            <Txt>{STICKER_TEXTS[i]}</Txt>
+          </Pressable>
+        ))}
       </View>
       <View className="gap-2">
         <Txt v="bold">쿠폰 QR</Txt>
@@ -67,10 +170,10 @@ function StoryTab() {
           }}
           accessibilityRole="button"
           accessibilityLabel="쿠폰 링크 복사"
-          className="h-[46px] flex-row items-center justify-between rounded-lg border border-line px-3 active:opacity-70"
+          className="flex-row items-center justify-between rounded-lg border border-outline p-2.5 active:opacity-70"
         >
           <Txt tone="sub">{COUPON_LINK}</Txt>
-          <Ionicons name="copy-outline" size={20} color={C.sub} />
+          <Icon name="icon-copy" />
         </Pressable>
         <Txt tone="sub">쿠폰 QR은 링크 스티커로 붙일 수 있어요</Txt>
       </View>
@@ -78,30 +181,45 @@ function StoryTab() {
   );
 }
 
-function CaptionTab({ onCopy }: { onCopy: () => void }) {
-  const { state, store, update, toggle } = useApp();
+function CaptionTab({
+  store,
+  tone,
+  hashtags,
+  onTone,
+  onHashtag,
+  onCopy,
+}: {
+  store: Store;
+  tone: number;
+  hashtags: string[];
+  onTone: (i: number) => void;
+  onHashtag: (t: string) => void;
+  onCopy: () => void;
+}) {
   return (
     <>
       {TONE_OPTIONS.map((o, i) => (
-        <Card key={o.tone} gap={4} border={state.tone === i ? 'brand' : 'line'} onPress={() => update({ tone: i })}>
-          <TitleRow title={o.tone} aside={state.tone === i ? '선택됨' : null} />
+        <Pressable
+          key={o.tone}
+          onPress={() => onTone(i)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: tone === i }}
+          className={`gap-1 rounded-xl bg-white p-3.5 active:opacity-80 ${tone === i ? 'border-2 border-[#759fd8]' : 'border border-outline'}`}
+        >
+          <TitleRow title={o.tone} aside={tone === i ? '선택됨' : null} />
           <Txt>{o.text(store)}</Txt>
-        </Card>
+        </Pressable>
       ))}
       <View className="gap-2">
         <Txt v="bold">해시태그 추천</Txt>
-        <ChipGroup options={HASHTAG_OPTIONS} value={state.hashtags} onChange={(t) => toggle('hashtags', t)} />
+        <ChipGroup options={HASHTAG_OPTIONS} value={hashtags} onChange={onHashtag} />
       </View>
       <View className="flex-row gap-2">
         <View className="flex-1">
-          <Button label="복사" variant="secondary" size="xs" onPress={onCopy} />
+          <Button label="복사" variant="secondary" onPress={onCopy} />
         </View>
         <View className="flex-1">
-          <Button
-            label="다시 쓰기"
-            variant="ghost"
-            onPress={() => update({ tone: (state.tone + 1) % TONE_OPTIONS.length })}
-          />
+          <Button label="다시 쓰기" variant="secondary" onPress={() => onTone((tone + 1) % TONE_OPTIONS.length)} />
         </View>
       </View>
     </>
@@ -109,8 +227,15 @@ function CaptionTab({ onCopy }: { onCopy: () => void }) {
 }
 
 // 서버 모드: 선택된 아이디어가 있는 요청이 있을 때. post 형식만 E-22로 받아요 (요청당 한 번, 보관·저장).
-function ServerContent({ requestId }: { requestId: number }) {
-  const { toast } = useApp();
+function ServerContent({ requestId, partnerName }: { requestId: number; partnerName: string }) {
+  const { store, toast } = useApp();
+  // 스토리·문구 탭은 고정 예시예요. 선택 값은 이 화면에만 둬요.
+  const [tab, setTab] = useState<ContentTab>('게시물');
+  const [storyTag, setStoryTag] = useState(STORY_TAGS[0]);
+  const [tone, setTone] = useState(0);
+  const [hashtags, setHashtags] = useState(() => HASHTAG_OPTIONS.slice(0, 3));
+  // TONE_OPTIONS는 가게 이름만 써요.
+  const partner: Store = { ...store, name: partnerName };
   const { contentByRequest, setContent } = useDemoFlow();
   const cached = contentByRequest[requestId];
   const [loading, setLoading] = useState(!cached);
@@ -174,51 +299,63 @@ function ServerContent({ requestId }: { requestId: number }) {
   }, []);
 
   const text = cached ? `${cached.body}\n${cached.hashtags.join(' ')}` : '';
-  const copy = async () => {
-    await copyText(text);
+  const toneText = `${TONE_OPTIONS[tone].text(partner)} ${hashtags.join(' ')}`;
+  const copy = async (value: string) => {
+    if (!value) return; // 아직 받은 문구가 없어요 (CtaBar는 보조 버튼의 disabled를 넘기지 않아요)
+    await copyText(value);
     toast('문구를 복사했어요');
   };
 
+  const secondary = {
+    게시물: { label: '문구만 복사하기', onPress: () => copy(text), disabled: !cached },
+    스토리: { label: '이 구성 저장하기', onPress: () => toast('스토리 구성을 저장했어요') },
+    문구: { label: '이 문구 복사하기', onPress: () => copy(toneText) },
+  }[tab];
+
   return (
-    <Screen
-      title="홍보 콘텐츠 아이디어"
-      gap={12}
-      footer={
-        <CtaBar
-          primary={{ label: '협업 시작하기', onPress: () => router.push('/collab-detail') }}
-          secondary={{ label: '문구만 복사하기', onPress: copy, disabled: !cached }}
-        />
-      }
-    >
-      {loading && <Txt tone="sub">AI가 게시물 문구를 만들고 있어요. 10초쯤 걸릴 수 있어요.</Txt>}
-      {conflict && <Txt tone="sub">아직 협업 아이디어를 고르지 않았어요. 이전 화면에서 아이디어를 먼저 선택해 주세요.</Txt>}
-      {failed && !loading && <Button label="다시 시도" variant="secondary" onPress={retry} />}
-      {cached && (
+    <ContentScreen tab={tab} onTab={setTab} secondary={secondary}>
+      {tab === '게시물' && (
         <>
-          <Placeholder label="이미지 영역" height={160} />
-          <Card gap={6}>
-            <Txt v="bold">{cached.title}</Txt>
-            <View className="rounded-[10px] border border-hair p-2.5">
-              <Txt>{cached.body}</Txt>
-            </View>
-            <Txt tone="sub">{cached.hashtags.join(' ')}</Txt>
-            {cached.ai_generated && <Txt tone="sub">{cached.disclosure}</Txt>}
-            <Button label="복사" variant="secondary" size="xs" onPress={copy} />
-          </Card>
+          {loading && <Txt tone="sub">AI가 게시물 문구를 만들고 있어요. 10초쯤 걸릴 수 있어요.</Txt>}
+          {conflict && <Txt tone="sub">아직 협업 아이디어를 고르지 않았어요. 이전 화면에서 아이디어를 먼저 선택해 주세요.</Txt>}
+          {failed && !loading && <Button label="다시 시도" variant="secondary" onPress={retry} />}
+          {cached && (
+            <PostTab
+              title={cached.title}
+              caption={cached.body}
+              hashtags={cached.hashtags}
+              note={cached.ai_generated ? cached.disclosure : undefined}
+              onRewrite={() => toast('(구현 예정)')}
+            />
+          )}
         </>
       )}
-    </Screen>
+      {tab === '스토리' && <StoryTab value={storyTag} onChange={setStoryTag} />}
+      {tab === '문구' && (
+        <CaptionTab
+          store={partner}
+          tone={tone}
+          hashtags={hashtags}
+          onTone={setTone}
+          onHashtag={(t) => setHashtags((h) => (h.includes(t) ? h.filter((x) => x !== t) : [...h, t]))}
+          onCopy={() => copy(toneText)}
+        />
+      )}
+    </ContentScreen>
   );
 }
 
 export default function PromoContent() {
   const { currentRequest, selectedIdeas } = useDemoFlow();
-  const serverId = currentRequest && selectedIdeas[currentRequest.requestId] ? currentRequest.requestId : null;
-  return serverId !== null ? <ServerContent requestId={serverId} /> : <FixedContent />;
+  return currentRequest && selectedIdeas[currentRequest.requestId] ? (
+    <ServerContent requestId={currentRequest.requestId} partnerName={currentRequest.businessName} />
+  ) : (
+    <FixedContent />
+  );
 }
 
 function FixedContent() {
-  const { state, store, update, toast } = useApp();
+  const { state, store, update, toggle, toast } = useApp();
   const tab = state.contentTab;
   const postCaption = POST_CAPTIONS[state.captionIdx % POST_CAPTIONS.length](store);
   const toneText = `${TONE_OPTIONS[state.tone].text(store)} ${state.hashtags.join(' ')}`;
@@ -235,20 +372,25 @@ function FixedContent() {
   }[tab];
 
   return (
-    <Screen
-      title="홍보 콘텐츠 아이디어"
-      gap={12}
-      footer={
-        <CtaBar
-          primary={{ label: '협업 시작하기', onPress: () => router.push('/collab-detail') }}
-          secondary={secondary}
+    <ContentScreen tab={tab} onTab={(t) => update({ contentTab: t })} secondary={secondary}>
+      {tab === '게시물' && (
+        <PostTab
+          caption={postCaption}
+          hashtags={POST_HASHTAGS.split(' ')}
+          onRewrite={() => update({ captionIdx: state.captionIdx + 1 })}
         />
-      }
-    >
-      <Segmented options={TABS} value={tab} onChange={(t) => update({ contentTab: t })} />
-      {tab === '게시물' && <PostTab caption={postCaption} onCopy={() => copy(`${postCaption}\n${POST_HASHTAGS}`)} />}
-      {tab === '스토리' && <StoryTab />}
-      {tab === '문구' && <CaptionTab onCopy={() => copy(toneText)} />}
-    </Screen>
+      )}
+      {tab === '스토리' && <StoryTab value={state.storyTag} onChange={(t) => update({ storyTag: t })} />}
+      {tab === '문구' && (
+        <CaptionTab
+          store={store}
+          tone={state.tone}
+          hashtags={state.hashtags}
+          onTone={(i) => update({ tone: i })}
+          onHashtag={(t) => toggle('hashtags', t)}
+          onCopy={() => copy(toneText)}
+        />
+      )}
+    </ContentScreen>
   );
 }
