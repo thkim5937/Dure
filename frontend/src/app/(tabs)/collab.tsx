@@ -1,11 +1,14 @@
 // 20 협업 탭: 받은 요청 · 보낸 요청 · 진행 · 지난 협업
+import { useCallback, useState } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useApp, type CollabFilter } from '@/state/AppContext';
 import { IN_PROGRESS, MATCHES, PAST_COLLABS, RECEIVED_REQUESTS, SAMPLE_SENT, STORES } from '@/data';
 import { Card, Chip, Screen, Tag, Txt } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { useDemoFlow } from '@/state/demoFlow';
+import { categoryLabel } from '@/lib/labels';
+import { loadReceivedRequests, type ReceivedRequest } from '@/lib/receivedRequests';
 
 const FILTERS: [CollabFilter, string][] = [
   ['recv', '받은 요청'],
@@ -18,11 +21,13 @@ const FILTERS: [CollabFilter, string][] = [
 function ListCard({
   title,
   detail,
+  detailLines,
   right,
   onPress,
 }: {
   title: string;
   detail: string;
+  detailLines?: number;
   right?: React.ReactNode;
   onPress?: () => void;
 }) {
@@ -31,7 +36,9 @@ function ListCard({
       <View className="h-11 w-11 rounded-full bg-sand" />
       <View className="flex-1 gap-0.5">
         <Txt v="bold">{title}</Txt>
-        <Txt tone="sub">{detail}</Txt>
+        <Txt tone="sub" numberOfLines={detailLines}>
+          {detail}
+        </Txt>
       </View>
       {right}
     </Card>
@@ -40,8 +47,26 @@ function ListCard({
 
 export default function CollabTab() {
   const { state, update } = useApp();
-  const { currentRequest } = useDemoFlow();
+  const { currentRequest, myBusiness } = useDemoFlow();
   const f = state.collabFilter;
+
+  // 화면에 돌아올 때마다 다시 읽어요 (DB 초기화 뒤에도 새 요청이 보이도록)
+  const bizId = myBusiness?.id;
+  const [received, setReceived] = useState<{ bizId: number; rows: ReceivedRequest[] }>();
+  useFocusEffect(
+    useCallback(() => {
+      if (bizId === undefined) return;
+      let alive = true;
+      loadReceivedRequests(bizId).then((rows) => {
+        if (alive) setReceived({ bizId, rows });
+      });
+      return () => {
+        alive = false;
+      };
+    }, [bizId]),
+  );
+  // 계정이 바뀌면 이전 가게의 요청은 보여주지 않아요
+  const pending = received && received.bizId === bizId ? received.rows : [];
 
   // 방금 서버로 보낸 요청, 앱에서 보낸 요청, 예시 요청 순서예요
   const sent = [
@@ -57,7 +82,8 @@ export default function CollabTab() {
   // 수락한 요청은 받은 요청에서 빼고, 최근에 수락한 것부터 진행에 보여줘요
   const accepted = [...state.acceptedRecv].reverse().map((i) => RECEIVED_REQUESTS[i]);
   const matches = MATCHES.filter((m) => !accepted.some((r) => r.storeId === m.storeId));
-  const newCount = RECEIVED_REQUESTS.filter((r, i) => r.isNew && !state.acceptedRecv.includes(i)).length;
+  const newCount =
+    pending.length + RECEIVED_REQUESTS.filter((r, i) => r.isNew && !state.acceptedRecv.includes(i)).length;
   const openIdeas = (storeId: (typeof MATCHES)[number]['storeId']) => {
     update({ storeId, activeCollab: null });
     router.push('/ideas');
@@ -82,6 +108,15 @@ export default function CollabTab() {
       {f === 'recv' && (
         <>
           <Txt v="bold">받은 요청 {newCount}건</Txt>
+          {pending.map((r) => (
+            <ListCard
+              key={`request-${r.id}`}
+              title={r.senderName}
+              detail={[categoryLabel(r.senderCategory), r.message].filter(Boolean).join(' · ')}
+              detailLines={1}
+              right={<Icon name="icon-plane" />}
+            />
+          ))}
           {RECEIVED_REQUESTS.map((r, i) =>
             state.acceptedRecv.includes(i) ? null : (
               <ListCard
