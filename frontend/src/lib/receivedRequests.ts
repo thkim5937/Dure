@@ -26,7 +26,10 @@ export async function loadReceivedRequests(businessId: number): Promise<Received
     const senders = await supabase
       .from('business_profiles')
       .select('id,business_name,category')
-      .in('id', requests.data.map((r) => r.sender_business_id));
+      .in(
+        'id',
+        requests.data.map((r) => r.sender_business_id),
+      );
     if (senders.error) throw senders.error;
     const byId = new Map(senders.data.map((s) => [s.id, s]));
 
