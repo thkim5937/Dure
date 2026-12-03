@@ -1,4 +1,5 @@
 // 서버가 주는 코드값의 한국어 표시. 코드는 계약/백엔드에 실제 있는 것만 넣고, 모르는 코드는 원문 그대로 보여줘요.
+import type { CollaborationType } from '@/lib/endpoints';
 
 // category: api/openapi.yaml:1542-1552 (BusinessProfile.category enum, PROVISIONAL)
 // + app/domain/recommendation_v12_rules.py:32-35 (CATEGORIES, 데모 시드가 쓰는 코드: flower·pottery 등)
@@ -32,5 +33,15 @@ const REASON_KO: Record<string, string> = {
   general_fit: '전반적으로 잘 맞아요', // v12:187
 };
 
+// collaboration_types: 요청 화면(08)의 칩 이름이에요
+export const COLLAB_TYPE_CODE: Record<string, CollaborationType> = {
+  '한정 상품': 'joint_product',
+  팝업: 'pop_up',
+  '공동 이벤트': 'joint_event',
+  'SNS 협업': 'mutual_promotion',
+};
+
+export const collabTypeLabel = (code: string) =>
+  Object.keys(COLLAB_TYPE_CODE).find((k) => COLLAB_TYPE_CODE[k] === code) ?? code;
 export const categoryLabel = (code: string) => CATEGORY_KO[code] ?? code;
 export const reasonLabel = (code: string) => REASON_KO[code] ?? code;

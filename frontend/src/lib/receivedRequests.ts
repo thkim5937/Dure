@@ -44,3 +44,7 @@ export async function loadReceivedRequests(businessId: number): Promise<Received
     return [];
   }
 }
+
+/** 없거나 읽기에 실패하면 null (DB 초기화 뒤에는 id가 바뀌어요). */
+export const findReceivedRequest = async (businessId: number, id: number) =>
+  (await loadReceivedRequests(businessId)).find((r) => r.id === id) ?? null;

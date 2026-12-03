@@ -8,18 +8,12 @@ import { useDemoFlow, type RequestTarget } from '@/state/demoFlow';
 import { MY_STORE, REQUEST_MESSAGES } from '@/data';
 import { Button, CtaBar, Header, Tag, Txt } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { categoryLabel, reasonLabel } from '@/lib/labels';
+import { categoryLabel, COLLAB_TYPE_CODE, reasonLabel } from '@/lib/labels';
 import { C } from '@/lib/colors';
 import { ApiError, lastRequestId, userMessage } from '@/lib/api';
-import { createCollabRequest, draftRequestMessage, type CollaborationType } from '@/lib/endpoints';
+import { createCollabRequest, draftRequestMessage } from '@/lib/endpoints';
 
 const TYPES = ['한정 상품', '팝업', '공동 이벤트', 'SNS 협업'];
-const TYPE_MAP: Record<string, CollaborationType> = {
-  '한정 상품': 'joint_product',
-  팝업: 'pop_up',
-  '공동 이벤트': 'joint_event',
-  'SNS 협업': 'mutual_promotion',
-};
 const MAX_MESSAGE = 500; // E-13 message maxLength
 const MAX_PERIOD = 50; // E-13 preferred_period maxLength
 
@@ -175,7 +169,7 @@ function ServerRequest({ target }: { target: RequestTarget }) {
       const r = await draftRequestMessage({
         sender_business_id: myId,
         receiver_business_id: target.businessId,
-        collaboration_types: [TYPE_MAP[typeKey]],
+        collaboration_types: [COLLAB_TYPE_CODE[typeKey]],
       });
       if (__DEV__) {
         console.log(`[request] E-18 status=200 chars=${r.draft.length} requestId=${lastRequestId}`);
@@ -222,7 +216,7 @@ function ServerRequest({ target }: { target: RequestTarget }) {
         receiver_business_id: target.businessId,
         source: 'ai_recommendation',
         match_id: target.matchId,
-        collaboration_types: [TYPE_MAP[typeKey]],
+        collaboration_types: [COLLAB_TYPE_CODE[typeKey]],
         ...(period ? { preferred_period: period } : {}),
         ...(message ? { message } : {}),
       });

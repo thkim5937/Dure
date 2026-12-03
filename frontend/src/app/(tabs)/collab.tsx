@@ -115,6 +115,7 @@ export default function CollabTab() {
               detail={[categoryLabel(r.senderCategory), r.message].filter(Boolean).join(' · ')}
               detailLines={1}
               right={<Icon name="icon-plane" />}
+              onPress={() => router.push({ pathname: '/received-request', params: { id: String(r.id) } })}
             />
           ))}
           {RECEIVED_REQUESTS.map((r, i) =>
