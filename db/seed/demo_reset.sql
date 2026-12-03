@@ -168,6 +168,18 @@ FROM (VALUES
 ) AS v(event_name, district, event_type, description, start_date, end_date, source_url)
 WHERE NOT EXISTS (SELECT 1 FROM public.external_events e WHERE e.source_url = v.source_url);
 
+-- 6) Pending request 106 -> 101 for the demo: 101 accepts it in the app and the acceptance trigger creates the project.
+INSERT INTO public.collab_requests
+  (sender_business_id, receiver_business_id, match_id, post_id, source, collaboration_types, status, message, created_at, responded_at)
+SELECT 106, 101, NULL, NULL, 'profile', '{pop_up}'::text[], 'pending',
+       '안녕하세요, 망원동 소요 카페입니다. 온기 베이커리의 빵과 저희 커피를 함께 선보이는 주말 오후 팝업을 같이 해보고 싶어 요청드려요.',
+       TIMESTAMPTZ '2026-12-01 11:00:00+09', NULL
+WHERE NOT EXISTS (
+  SELECT 1 FROM public.collab_requests
+  WHERE (sender_business_id = 106 AND receiver_business_id = 101)
+     OR (sender_business_id = 101 AND receiver_business_id = 106)
+);
+
 -- <<< SEED BODY END
 COMMIT;
 
@@ -175,7 +187,7 @@ COMMIT;
 -- Checks (read-only). Expected:
 --   seed_shops 10 / verified_shops 10
 --   collab_matches_seed 0
---   collab_requests_seed 1
+--   collab_requests_seed 2
 --   collab_contents_101_103 4 (selected_ideas 1)
 --   collab_sales_metrics_101_103 2
 --   seeded_external_events 3

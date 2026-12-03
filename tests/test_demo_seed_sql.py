@@ -45,3 +45,17 @@ def test_owner_uuids_present():
 def test_single_transaction():
     assert SQL.count("\nBEGIN;") == 1 and SQL.count("\nCOMMIT;") == 1
     assert "COALESCE(v.hashtags, '{}'::text[])" in SQL
+
+
+def test_one_pending_received_request_106_to_101_without_project_or_match():
+    # The demo presenter (101) accepts this in the app; the acceptance trigger creates the project.
+    stmts = re.findall(r"^INSERT INTO [^;]*;", SQL, re.MULTILINE)
+    pending = [s for s in stmts if re.search(r"SELECT 106, 101,", s)]
+    assert len(pending) == 1
+    assert pending[0].startswith("INSERT INTO public.collab_requests")
+    assert "'profile'" in pending[0] and "'pending'" in pending[0]
+    assert "'accepted'" not in pending[0]
+    # No other statement (project, match, contents) refers to the 106 pair.
+    others = [s for s in stmts if s != pending[0] and "business_profiles" not in s]
+    assert not any(re.search(r"business_id = 106\b", s) for s in others)
+    assert "collab_matches" not in SQL.split("-- Checks")[0]
