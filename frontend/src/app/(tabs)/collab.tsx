@@ -8,7 +8,7 @@ import { Card, Chip, Screen, Tag, Txt } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { useDemoFlow } from '@/state/demoFlow';
 import { categoryLabel } from '@/lib/labels';
-import { loadReceivedRequests, type ReceivedRequest } from '@/lib/receivedRequests';
+import { loadReceivedRequests, loadRequestAccepted, type ReceivedRequest } from '@/lib/receivedRequests';
 
 const FILTERS: [CollabFilter, string][] = [
   ['recv', '받은 요청'],
@@ -65,12 +65,30 @@ export default function CollabTab() {
       };
     }, [bizId]),
   );
+  // 상대가 수락한 요청만 진행(매치)에 올려요. 탭에 들어오거나 칩을 바꿀 때마다 다시 확인해요.
+  const requestId = currentRequest?.requestId;
+  const partnerId = currentRequest?.businessId;
+  const [checked, setChecked] = useState<{ requestId: number; accepted: boolean }>();
+  useFocusEffect(
+    useCallback(() => {
+      if (requestId === undefined || partnerId === undefined) return;
+      let alive = true;
+      loadRequestAccepted(requestId, partnerId).then((accepted) => {
+        if (alive && accepted !== undefined) setChecked({ requestId, accepted });
+      });
+      return () => {
+        alive = false;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- f: 칩을 바꿀 때도 다시 읽어요
+    }, [requestId, partnerId, f]),
+  );
+  const requestAccepted = checked && checked.requestId === requestId ? checked.accepted : false;
   // 계정이 바뀌면 이전 가게의 요청은 보여주지 않아요
   const pending = received && received.bizId === bizId ? received.rows : [];
 
-  // 방금 서버로 보낸 요청, 앱에서 보낸 요청, 예시 요청 순서예요
+  // 방금 서버로 보낸 요청(수락 전), 앱에서 보낸 요청, 예시 요청 순서예요
   const sent = [
-    ...(currentRequest
+    ...(currentRequest && !requestAccepted
       ? [{ name: currentRequest.businessName, detail: currentRequest.collaborationTypeLabel }]
       : []),
     ...[...state.sentList]
@@ -86,7 +104,7 @@ export default function CollabTab() {
     pending.length + RECEIVED_REQUESTS.filter((r, i) => r.isNew && !state.acceptedRecv.includes(i)).length;
   const openIdeas = (storeId: (typeof MATCHES)[number]['storeId']) => {
     update({ storeId, activeCollab: null });
-    router.push('/ideas');
+    router.push({ pathname: '/ideas', params: { sample: '1' } }); // 예시 카드는 예시 아이디어 화면
   };
 
   return (
@@ -152,7 +170,7 @@ export default function CollabTab() {
               onPress={() => openIdeas(r.storeId)}
             />
           ))}
-          {currentRequest && (
+          {currentRequest && requestAccepted && (
             <ListCard
               title={currentRequest.businessName}
               detail={currentRequest.collaborationTypeLabel}

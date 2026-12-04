@@ -9,6 +9,17 @@ export type StoreItem = Omit<RecommendationItem, 'rank' | 'match_id' | 'has_open
 // 구체적인 이유가 많은 가게를 먼저, '전반적으로'만 있는 가게는 마지막에 (서버는 점수를 주지 않아요)
 const weight = (codes: string[]) => codes.filter((c) => c !== 'general_fit').length;
 
+/** 요청이 대기 중이거나 수락된 상대 가게 id (보낸 것과 받은 것 모두). */
+export async function loadRequestedIds(businessId: number): Promise<Set<number>> {
+  const { data, error } = await supabase
+    .from('collab_requests')
+    .select('sender_business_id,receiver_business_id')
+    .in('status', ['pending', 'accepted'])
+    .or(`sender_business_id.eq.${businessId},receiver_business_id.eq.${businessId}`);
+  if (error) throw error;
+  return new Set(data.map((r) => (r.sender_business_id === businessId ? r.receiver_business_id : r.sender_business_id)));
+}
+
 export async function loadMoreStores(businessId: number, shownIds: number[]): Promise<StoreItem[]> {
   const stores = await supabase
     .from('business_profiles')
@@ -18,15 +29,7 @@ export async function loadMoreStores(businessId: number, shownIds: number[]): Pr
     .order('id');
   if (stores.error) throw stores.error;
   // 대기 중이거나 이미 수락한 상대는 추천처럼 빼요.
-  const requests = await supabase
-    .from('collab_requests')
-    .select('sender_business_id,receiver_business_id')
-    .in('status', ['pending', 'accepted'])
-    .or(`sender_business_id.eq.${businessId},receiver_business_id.eq.${businessId}`);
-  if (requests.error) throw requests.error;
-
-  const skip = new Set<number>(shownIds);
-  requests.data.forEach((r) => skip.add(r.sender_business_id === businessId ? r.receiver_business_id : r.sender_business_id));
+  const skip = new Set<number>([...shownIds, ...(await loadRequestedIds(businessId))]);
 
   const items = await Promise.all(
     stores.data

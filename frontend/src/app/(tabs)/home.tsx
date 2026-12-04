@@ -1,10 +1,10 @@
 // 05 홈 — live Figma 기준
-import { useCallback } from 'react';
 import { View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useApp } from '@/state/AppContext';
 import { STORES, type StoreId } from '@/data';
 import { useDemoFlow } from '@/state/demoFlow';
+import { useOpenRecommendations } from '@/state/useOpenRecommendations';
 import { categoryLabel, reasonLabel } from '@/lib/labels';
 import { C } from '@/lib/colors';
 import { Button, Card, Screen, Txt } from '@/components/ui';
@@ -25,16 +25,10 @@ const OUTLINE = { borderColor: C.outline };
 
 export default function Home() {
   const { state, update } = useApp();
-  const { myBusiness, recommendations, loadRecommendations } = useDemoFlow();
-  const loaded = recommendations !== null;
-  // 탐색 탭과 같은 조건: 내 가게가 있고 아직 받은 목록이 없을 때만 불러요.
-  useFocusEffect(
-    useCallback(() => {
-      if (myBusiness && !loaded) loadRecommendations();
-    }, [myBusiness, loaded, loadRecommendations]),
-  );
+  const { myBusiness } = useDemoFlow();
+  // 탐색 탭과 같은 목록: 이미 요청이 오간 가게는 빼요.
+  const { items } = useOpenRecommendations();
 
-  const items = recommendations?.items ?? [];
   const firstCode = items[0]?.reason_codes[0];
   const firstNote = firstCode ? reasonLabel(firstCode) : null;
   // 두 번째 카드는 첫 카드와 다른 이유를 먼저 보여주고, 없으면 자기 첫 이유를 써요.

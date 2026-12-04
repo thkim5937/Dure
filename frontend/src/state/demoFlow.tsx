@@ -41,6 +41,7 @@ type DemoFlowValue = {
   recommendationsLoading: boolean;
   recommendationsError: ApiError | null;
   loadRecommendations: () => Promise<void>;
+  refreshRecommendations: (requestedIds: Set<number>) => Promise<void>; // 요청한 가게가 섞였으면 새 목록으로 교체
   moreStores: StoreItem[] | null; // 추천 3곳 밖의 가게 ('더 보기')
   setMoreStores: (items: StoreItem[] | null) => void;
   flowRestored: boolean; // 저장된 흐름 상태를 읽어 온 뒤 true (로그아웃이면 false)
@@ -233,6 +234,35 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
     }
   }, [bizId]);
 
+  // 목록에 이미 요청한 가게가 있으면 서버에 새 목록(E-10)을 만들어 빈 자리를 채워요. 서버가 그 가게들을 빼고 골라요.
+  const refreshed = useRef('');
+  const refreshRecommendations = useCallback(
+    async (requestedIds: Set<number>) => {
+      if (bizId === undefined || !recommendations || inflight.current) return;
+      const keyOf = (s: RecommendationSnapshot) => {
+        const taken = s.items.filter((i) => requestedIds.has(i.business_id)).map((i) => i.business_id);
+        return taken.length ? `${s.snapshot_id}|${taken.join(',')}` : '';
+      };
+      const key = keyOf(recommendations);
+      if (!key || refreshed.current === key) return; // 같은 목록으로는 한 번만 시도해요
+      refreshed.current = key;
+      inflight.current = true;
+      setRecommendationsLoading(true);
+      try {
+        const data = await createRecommendations(bizId);
+        refreshed.current = keyOf(data) || key;
+        setRecommendations({ ...data, items: [...data.items].sort((a, b) => a.rank - b.rank) });
+        setMoreStores(null); // '더 보기' 목록은 새 추천 기준으로 다시 받아요
+      } catch {
+        refreshed.current = ''; // 실패하면 기존 목록을 두고, 다음에 화면에 들어올 때 다시 시도해요
+      } finally {
+        inflight.current = false;
+        setRecommendationsLoading(false);
+      }
+    },
+    [bizId, recommendations],
+  );
+
   const value = useMemo<DemoFlowValue>(
     () => ({
       myBusiness,
@@ -242,6 +272,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       recommendationsLoading,
       recommendationsError,
       loadRecommendations,
+      refreshRecommendations,
       moreStores,
       setMoreStores,
       flowRestored,
@@ -268,6 +299,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       recommendationsLoading,
       recommendationsError,
       loadRecommendations,
+      refreshRecommendations,
       moreStores,
       flowRestored,
       requestTarget,

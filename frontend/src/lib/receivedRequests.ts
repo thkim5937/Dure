@@ -51,3 +51,15 @@ export async function loadReceivedRequests(businessId: number): Promise<Received
 /** 없거나 읽기에 실패하면 null (DB 초기화 뒤에는 id가 바뀌어요). */
 export const findReceivedRequest = async (businessId: number, id: number) =>
   (await loadReceivedRequests(businessId)).find((r) => r.id === id) ?? null;
+
+/** 이 요청이 DB에서 수락 상태인지. 읽기에 실패하면 undefined (이전에 확인한 값을 그대로 둬요). */
+export async function loadRequestAccepted(requestId: number, partnerId: number): Promise<boolean | undefined> {
+  const { data, error } = await supabase
+    .from('collab_requests')
+    .select('sender_business_id,receiver_business_id,status')
+    .eq('id', requestId)
+    .maybeSingle();
+  if (error) return undefined;
+  // DB 초기화 뒤에는 같은 id가 다른 요청일 수 있어서 상대 가게도 맞춰 봐요
+  return !!data && data.status === 'accepted' && [data.sender_business_id, data.receiver_business_id].includes(partnerId);
+}

@@ -111,9 +111,13 @@ export default function StoreProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { recommendations, moreStores } = useDemoFlow();
   // 숫자 id이고 추천 목록에 있으면 서버 모드, 아니면 기존 고정 데이터 (home.tsx는 'gyeol' 같은 StoreId로 와요)
-  const item: StoreItem | undefined = /^\d+$/.test(id ?? '')
+  const found: StoreItem | undefined = /^\d+$/.test(id ?? '')
     ? [...(recommendations?.items ?? []), ...(moreStores ?? [])].find((it) => it.business_id === Number(id))
     : undefined;
+  // 보는 동안 추천 목록이 새로 바뀌어도 이 화면은 처음 찾은 가게를 계속 보여줘요
+  const [kept, setKept] = useState(found);
+  if (found && !kept) setKept(found);
+  const item = found ?? kept;
   return item ? <ServerStore item={item} /> : <FixedStore id={id as StoreId} />;
 }
 

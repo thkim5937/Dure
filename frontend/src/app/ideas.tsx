@@ -1,7 +1,7 @@
 // 12 AI 협업 아이디어 · 12 협업 방향 직접 설정 (위쪽 세그먼트로 전환)
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useApp } from '@/state/AppContext';
 import { useDemoFlow, type CurrentRequest } from '@/state/demoFlow';
 import { ApiError, lastRequestId, userMessage } from '@/lib/api';
@@ -265,5 +265,6 @@ function FixedIdeas() {
 
 export default function Ideas() {
   const { currentRequest } = useDemoFlow();
-  return currentRequest ? <ServerIdeas request={currentRequest} /> : <FixedIdeas />;
+  const { sample } = useLocalSearchParams<{ sample?: string }>();
+  return currentRequest && !sample ? <ServerIdeas request={currentRequest} /> : <FixedIdeas />;
 }

@@ -1,10 +1,11 @@
 // 06 맞춤 추천 · 17 모집 게시판 (탐색 탭 안에서 위쪽 밑줄 탭으로 전환) — live Figma 기준
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Image, Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useApp, type ExploreMode } from '@/state/AppContext';
 import { POSTS, STORES } from '@/data';
 import { useDemoFlow } from '@/state/demoFlow';
+import { useOpenRecommendations } from '@/state/useOpenRecommendations';
 import { categoryLabel, pickCardReasons, reasonLabel } from '@/lib/labels';
 import { loadMoreStores, type StoreItem } from '@/lib/moreStores';
 import { userMessage } from '@/lib/api';
@@ -35,12 +36,7 @@ function Recommendations() {
   const [query, setQuery] = useState('');
   const [more, setMore] = useState(false);
   const loaded = recommendations !== null;
-  // 탭에 들어올 때마다 확인하되, 이미 받았으면 다시 부르지 않아요. (오류 후에는 다시 시도 버튼으로만)
-  useFocusEffect(
-    useCallback(() => {
-      if (myBusiness && !loaded) loadRecommendations();
-    }, [myBusiness, loaded, loadRecommendations]),
-  );
+  const { requestedIds, items: openItems } = useOpenRecommendations();
   useEffect(() => {
     if (recommendationsError) toast(userMessage(recommendationsError));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 오류가 바뀔 때만 알려요
@@ -74,13 +70,16 @@ function Recommendations() {
       </>
     );
   } else if (emptyMsg) body = <Txt tone="sub">{emptyMsg}</Txt>;
+  else if (!requestedIds) body = <Txt tone="sub">추천 파트너를 찾고 있어요</Txt>;
   else {
     const q = query.trim().toLowerCase();
     const matches = (cat: string, fields: (string | null | undefined)[]) =>
       (chip === '전체' || cat === chip) && (!q || fields.some((v) => v?.toLowerCase().includes(q)));
     // 이유는 검색·업종 필터 전의 전체 순서로 골라서, 필터를 바꿔도 같은 가게는 같은 이유예요.
-    const top = recommendations?.items ?? [];
-    const all: StoreItem[] = [...top, ...(more ? (moreStores ?? []) : [])];
+    const all: StoreItem[] = [
+      ...openItems,
+      ...(more ? (moreStores ?? []).filter((it) => !requestedIds.has(it.business_id)) : []),
+    ];
     const picked = pickCardReasons(all.map((it) => it.reason_codes));
     const cards = all
       .map((it, i) => ({ it, reason: picked[i] }))
@@ -114,7 +113,7 @@ function Recommendations() {
             <Icon name="icon-chevron-right" size={24} />
           </Card>
         ))}
-        {!more ? (
+        {!moreLoading && (!more || !moreStores) ? (
           <Button label="추천 파트너 더 보기" variant="ghost" onPress={() => void showMore()} />
         ) : moreLoading ? (
           <Txt tone="sub">더 찾고 있어요…</Txt>
