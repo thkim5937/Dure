@@ -147,7 +147,7 @@ export default function CollabRequest() {
 
 function ServerRequest({ target }: { target: RequestTarget }) {
   const { state, update, setForm, toast } = useApp();
-  const { myBusiness, drafts, setDraft, setCurrentRequest, recommendations } = useDemoFlow();
+  const { myBusiness, drafts, setDraft, setCurrentRequest, recommendations, moreStores } = useDemoFlow();
   const [drafting, setDrafting] = useState(false);
   const [sending, setSending] = useState(false);
   const [draftFailed, setDraftFailed] = useState(false); // 마지막 초안 시도가 실패했을 때만 다시 쓰기를 보여줘요
@@ -214,8 +214,9 @@ function ServerRequest({ target }: { target: RequestTarget }) {
       const r = await createCollabRequest({
         sender_business_id: myId,
         receiver_business_id: target.businessId,
-        source: 'ai_recommendation',
-        match_id: target.matchId,
+        ...(target.matchId === null
+          ? { source: 'profile' as const }
+          : { source: 'ai_recommendation' as const, match_id: target.matchId }),
         collaboration_types: [COLLAB_TYPE_CODE[typeKey]],
         ...(period ? { preferred_period: period } : {}),
         ...(message ? { message } : {}),
@@ -244,7 +245,7 @@ function ServerRequest({ target }: { target: RequestTarget }) {
     }
   };
 
-  const rec = recommendations?.items.find((i) => i.business_id === target.businessId);
+  const rec = [...(recommendations?.items ?? []), ...(moreStores ?? [])].find((i) => i.business_id === target.businessId);
   const codes = (rec?.reason_codes ?? []).slice(0, 3);
 
   return (

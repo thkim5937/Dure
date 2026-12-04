@@ -11,11 +11,12 @@ import {
   type RecommendationSnapshot,
 } from '@/lib/endpoints';
 import { useSession } from '@/state/session';
+import type { StoreItem } from '@/lib/moreStores';
 
 type MyBusiness = { id: number; name: string };
 
 // 상세 화면에서 고른 협업 대상. match_id는 E-13(source ai_recommendation)에 필요해요.
-export type RequestTarget = { businessId: number; matchId: number; businessName: string };
+export type RequestTarget = { businessId: number; matchId: number | null; businessName: string };
 
 // E-18 초안은 대상 가게별로 한 번만 받아요 (AI 호출 한도: 사용자당 하루 20회).
 export type RequestDraft = { draft: string; disclosure: string };
@@ -40,6 +41,8 @@ type DemoFlowValue = {
   recommendationsLoading: boolean;
   recommendationsError: ApiError | null;
   loadRecommendations: () => Promise<void>;
+  moreStores: StoreItem[] | null; // 추천 3곳 밖의 가게 ('더 보기')
+  setMoreStores: (items: StoreItem[] | null) => void;
   flowRestored: boolean; // 저장된 흐름 상태를 읽어 온 뒤 true (로그아웃이면 false)
   requestTarget: RequestTarget | null;
   setRequestTarget: (t: RequestTarget | null) => void;
@@ -85,6 +88,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
   const [recommendationsLoading, setRecommendationsLoading] = useState(false);
   const [recommendationsError, setRecommendationsError] = useState<ApiError | null>(null);
   const [requestTarget, setRequestTarget] = useState<RequestTarget | null>(null);
+  const [moreStores, setMoreStores] = useState<StoreItem[] | null>(null);
   const [drafts, setDrafts] = useState<Record<number, RequestDraft>>({});
   const [currentRequest, setCurrentRequest] = useState<CurrentRequest | null>(null);
   const [ideasByRequest, setIdeasByRequest] = useState<Record<number, Ideas>>({});
@@ -112,6 +116,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
     setRecommendations(null);
     setRecommendationsError(null);
     setRequestTarget(null);
+    setMoreStores(null);
     setDrafts({});
     setCurrentRequest(null);
     setIdeasByRequest({});
@@ -237,6 +242,8 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       recommendationsLoading,
       recommendationsError,
       loadRecommendations,
+      moreStores,
+      setMoreStores,
       flowRestored,
       requestTarget,
       setRequestTarget,
@@ -261,6 +268,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       recommendationsLoading,
       recommendationsError,
       loadRecommendations,
+      moreStores,
       flowRestored,
       requestTarget,
       drafts,

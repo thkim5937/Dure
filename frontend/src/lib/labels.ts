@@ -45,3 +45,13 @@ export const collabTypeLabel = (code: string) =>
   Object.keys(COLLAB_TYPE_CODE).find((k) => COLLAB_TYPE_CODE[k] === code) ?? code;
 export const categoryLabel = (code: string) => CATEGORY_KO[code] ?? code;
 export const reasonLabel = (code: string) => REASON_KO[code] ?? code;
+
+/** 카드마다 대표 이유 하나. 앞 카드에서 덜 쓴 이유를 먼저 고르고, 같으면 서버가 준 순서를 따라요. */
+export function pickCardReasons(lists: string[][]): (string | undefined)[] {
+  const used: Record<string, number> = {};
+  return lists.map((codes) => {
+    const [pick] = [...codes].sort((a, b) => (used[a] ?? 0) - (used[b] ?? 0));
+    if (pick) used[pick] = (used[pick] ?? 0) + 1;
+    return pick;
+  });
+}

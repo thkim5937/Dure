@@ -5,7 +5,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useApp, type ExploreMode } from '@/state/AppContext';
 import { POSTS, STORES } from '@/data';
 import { useDemoFlow } from '@/state/demoFlow';
-import { categoryLabel, reasonLabel } from '@/lib/labels';
+import { categoryLabel, pickCardReasons, reasonLabel } from '@/lib/labels';
+import { loadMoreStores, type StoreItem } from '@/lib/moreStores';
 import { userMessage } from '@/lib/api';
 import { C } from '@/lib/colors';
 import { Button, Card, Chip, Screen, Tag, Txt } from '@/components/ui';
@@ -28,6 +29,8 @@ function Recommendations() {
   const { toast } = useApp();
   const { myBusiness, myBusinessLoading, myBusinessError, recommendations, recommendationsLoading, recommendationsError, loadRecommendations } =
     useDemoFlow();
+  const { moreStores, setMoreStores } = useDemoFlow();
+  const [moreLoading, setMoreLoading] = useState(false);
   const [chip, setChip] = useState('전체');
   const [query, setQuery] = useState('');
   const [more, setMore] = useState(false);
@@ -42,6 +45,21 @@ function Recommendations() {
     if (recommendationsError) toast(userMessage(recommendationsError));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 오류가 바뀔 때만 알려요
   }, [recommendationsError]);
+
+  const showMore = async () => {
+    setMore(true);
+    if (!myBusiness || moreStores || moreLoading) return;
+    setMoreLoading(true);
+    try {
+      const shown = (recommendations?.items ?? []).map((i) => i.business_id);
+      setMoreStores(await loadMoreStores(myBusiness.id, shown));
+    } catch (e) {
+      setMore(false); // 버튼을 다시 보여줘서 재시도할 수 있게
+      toast(userMessage(e));
+    } finally {
+      setMoreLoading(false);
+    }
+  };
 
   const emptyMsg = recommendations?.empty_reason ? EMPTY_MSG[recommendations.empty_reason] : null;
   let body: ReactNode;
@@ -60,14 +78,19 @@ function Recommendations() {
     const q = query.trim().toLowerCase();
     const matches = (cat: string, fields: (string | null | undefined)[]) =>
       (chip === '전체' || cat === chip) && (!q || fields.some((v) => v?.toLowerCase().includes(q)));
-    const items = (recommendations?.items ?? []).filter((it) =>
-      matches(categoryLabel(it.category), [it.business_name, categoryLabel(it.category), it.district]),
-    );
-    // 서버 추천은 최대 3곳이라, "더 보기"는 '예시' 표시를 단 고정 데이터를 보여줘요
-    const examples = Object.values(STORES).filter((s) => matches(s.cat, [s.name, s.cat]));
+    // 이유는 검색·업종 필터 전의 전체 순서로 골라서, 필터를 바꿔도 같은 가게는 같은 이유예요.
+    const top = recommendations?.items ?? [];
+    const all: StoreItem[] = [...top, ...(more ? (moreStores ?? []) : [])];
+    const picked = pickCardReasons(all.map((it) => it.reason_codes));
+    const cards = all
+      .map((it, i) => ({ it, reason: picked[i] }))
+      .filter(({ it }) => matches(categoryLabel(it.category), [it.business_name, categoryLabel(it.category), it.district]));
     body = (
       <View className="gap-3">
-        {items.map((it) => (
+        {cards.length ? null : (
+          <Txt tone="sub">{q ? '검색 결과가 없어요' : '이 업종의 추천 가게가 아직 없어요'}</Txt>
+        )}
+        {cards.map(({ it, reason }) => (
           <Card
             key={it.business_id}
             row
@@ -86,33 +109,18 @@ function Recommendations() {
                 {categoryLabel(it.category)}
                 {it.district ? ` · ${it.district}` : ''}
               </Txt>
-              {it.reason_codes[0] ? <Tag label={reasonLabel(it.reason_codes[0])} /> : null}
+              {reason ? <Tag label={reasonLabel(reason)} /> : null}
             </View>
             <Icon name="icon-chevron-right" size={24} />
           </Card>
         ))}
-        {items.length ? null : <Txt tone="sub">{q ? '검색 결과가 없어요' : '이 업종의 추천 가게가 아직 없어요'}</Txt>}
-        {more ? (
-          examples.map((s) => (
-            <Card
-              key={`fixed-${s.id}`}
-              row
-              gap={12}
-              onPress={() => router.push(`/store/${s.id}`)}
-              accessibilityLabel={`${s.name} 가게 프로필`}
-            >
-              <View className="h-11 w-11 rounded-full bg-sand" />
-              <View className="flex-1 gap-1">
-                <Txt v="bold">{s.name}</Txt>
-                <Txt tone="sub">{s.cat}</Txt>
-                <Tag label="예시" />
-              </View>
-              <Icon name="icon-chevron-right" size={24} />
-            </Card>
-          ))
-        ) : (
-          <Button label="추천 파트너 더 보기" variant="ghost" onPress={() => setMore(true)} />
-        )}
+        {!more ? (
+          <Button label="추천 파트너 더 보기" variant="ghost" onPress={() => void showMore()} />
+        ) : moreLoading ? (
+          <Txt tone="sub">더 찾고 있어요…</Txt>
+        ) : moreStores?.length === 0 ? (
+          <Txt tone="sub">더 추천할 가게가 없어요</Txt>
+        ) : null}
       </View>
     );
   }

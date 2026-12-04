@@ -6,7 +6,8 @@ import { useApp } from '@/state/AppContext';
 import { useDemoFlow } from '@/state/demoFlow';
 import { REQUEST_MESSAGES, STORES, type StoreId } from '@/data';
 import { ApiError, lastRequestId, userMessage } from '@/lib/api';
-import { getMatchReasons, type RecommendationItem } from '@/lib/endpoints';
+import { getMatchReasons } from '@/lib/endpoints';
+import type { StoreItem } from '@/lib/moreStores';
 import { categoryLabel, reasonLabel } from '@/lib/labels';
 import { Icon } from '@/components/icons';
 import { CtaBar, Screen, Txt } from '@/components/ui';
@@ -108,13 +109,15 @@ function Info({ rows }: { rows: [string, string][] }) {
 
 export default function StoreProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { recommendations } = useDemoFlow();
+  const { recommendations, moreStores } = useDemoFlow();
   // 숫자 id이고 추천 목록에 있으면 서버 모드, 아니면 기존 고정 데이터 (home.tsx는 'gyeol' 같은 StoreId로 와요)
-  const item = /^\d+$/.test(id ?? '') ? recommendations?.items.find((it) => it.business_id === Number(id)) : undefined;
+  const item: StoreItem | undefined = /^\d+$/.test(id ?? '')
+    ? [...(recommendations?.items ?? []), ...(moreStores ?? [])].find((it) => it.business_id === Number(id))
+    : undefined;
   return item ? <ServerStore item={item} /> : <FixedStore id={id as StoreId} />;
 }
 
-function ServerStore({ item }: { item: RecommendationItem }) {
+function ServerStore({ item }: { item: StoreItem }) {
   const { toast } = useApp();
   const { myBusiness, setRequestTarget } = useDemoFlow();
   const [codes, setCodes] = useState<string[] | null>(null); // null = 불러오는 중

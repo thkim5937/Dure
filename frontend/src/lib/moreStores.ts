@@ -1,0 +1,54 @@
+// 추천 3곳 밖의 가게. 가게 목록은 Supabase에서 읽고, 이유는 서버(E-12 match-reasons)가 계산한 값만 써요.
+import { supabase } from '@/lib/supabase';
+import { ApiError } from '@/lib/api';
+import { getMatchReasons, type RecommendationItem } from '@/lib/endpoints';
+
+/** 추천 목록 밖의 가게는 match_id가 없어요 (요청은 source 'profile'로 보내요). */
+export type StoreItem = Omit<RecommendationItem, 'rank' | 'match_id' | 'has_open_post'> & { match_id: number | null };
+
+// 구체적인 이유가 많은 가게를 먼저, '전반적으로'만 있는 가게는 마지막에 (서버는 점수를 주지 않아요)
+const weight = (codes: string[]) => codes.filter((c) => c !== 'general_fit').length;
+
+export async function loadMoreStores(businessId: number, shownIds: number[]): Promise<StoreItem[]> {
+  const stores = await supabase
+    .from('business_profiles')
+    .select('id,business_name,category,district')
+    .eq('verification_status', 'verified')
+    .neq('id', businessId)
+    .order('id');
+  if (stores.error) throw stores.error;
+  // 대기 중이거나 이미 수락한 상대는 추천처럼 빼요.
+  const requests = await supabase
+    .from('collab_requests')
+    .select('sender_business_id,receiver_business_id')
+    .in('status', ['pending', 'accepted'])
+    .or(`sender_business_id.eq.${businessId},receiver_business_id.eq.${businessId}`);
+  if (requests.error) throw requests.error;
+
+  const skip = new Set<number>(shownIds);
+  requests.data.forEach((r) => skip.add(r.sender_business_id === businessId ? r.receiver_business_id : r.sender_business_id));
+
+  const items = await Promise.all(
+    stores.data
+      .filter((s) => !skip.has(s.id))
+      .map(async (s): Promise<StoreItem | null> => {
+        try {
+          const { reason_codes } = await getMatchReasons(s.id, businessId);
+          return {
+            business_id: s.id,
+            business_name: s.business_name,
+            category: s.category,
+            district: s.district,
+            photo_url: null,
+            reason_codes,
+            past_collaboration: false,
+            match_id: null,
+          };
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 404) return null; // 추천할 수 없는 가게
+          throw e;
+        }
+      }),
+  );
+  return items.filter((i) => i !== null).sort((a, b) => weight(b.reason_codes) - weight(a.reason_codes));
+}
