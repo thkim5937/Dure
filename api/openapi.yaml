@@ -34,6 +34,8 @@ tags:
   description: F2 AI recommendations
 - name: collab-requests
   description: F3 collaboration requests
+- name: admin
+  description: Business verification review (admin only)
 - name: ideas
   description: F6 AI collaboration ideas
 - name: tbd
@@ -43,7 +45,7 @@ paths:
     post:
       tags:
       - business-profile
-      summary: Register a business and verify it on the server
+      summary: Register a business (E-03)
       operationId: post_v1_businesses
       x-status: draft
       requestBody:
@@ -54,12 +56,14 @@ paths:
               $ref: '#/components/schemas/BusinessRegistrationCreate'
             example:
               business_number: '0000000000'
+              representative_name: Fictional Owner
               business_name: Fictional Cafe
               opening_date: '2024-03-01'
               category: cafe
       responses:
         '201':
-          description: Business row created by the server; verification_status is the lookup result.
+          description: Business row created by the server; verification_status is always `pending`
+            until an admin decides.
           content:
             application/json:
               schema:
@@ -71,34 +75,32 @@ paths:
                     $ref: '#/components/schemas/BusinessRegistered'
               example:
                 data:
-                  id: 1
-                  verification_status: verified
+                  business_id: 1
+                  verification_status: pending
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          $ref: '#/components/responses/InvalidState'
+          $ref: '#/components/responses/BusinessNumberDuplicate'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/RateLimited'
       security:
       - bearerAuth: []
-      description: 'Clients cannot insert business rows because the database rejects it (see docs/database.md);
-        the server inserts the row after a tax-authority lookup.
-
-
-        Result mapping: valid business number gives verification_status `verified`, invalid gives `rejected`,
-        lookup unavailable gives `pending` (assumption). The lookup uses the user''s registered legal
-        name (assumption). Each attempt counts toward a limit of 5 attempts per 10 minutes per user;
-        over the limit gives 429 RATE_LIMITED. A business_number that is already registered gives 409
-        REQUEST_INVALID_STATE. The app completes the rest of the profile afterwards directly in Supabase.'
+      description: 'Any signed-in user. Clients cannot insert business rows because the database rejects
+        it (see docs/database.md); the server inserts the row with verification_status `pending`, and
+        an admin approves or rejects it (E-06, E-07). Each attempt counts toward a limit of 5 attempts
+        per 10 minutes per user; over the limit gives 429 RATE_LIMITED. A business_number that is
+        already registered gives 409 BUSINESS_NUMBER_DUPLICATE. The business_number of another user is
+        never returned to non-admin callers. The app completes the rest of the profile afterwards
+        directly in Supabase.'
   /v1/businesses/{business_id}/verification:
     post:
       tags:
       - business-profile
-      summary: Verify the business registration number
+      summary: Re-apply for verification after rejection (E-04)
       operationId: post_v1_businesses_business_id_verification
-      x-status: tbd
+      x-status: draft
       parameters:
       - $ref: '#/components/parameters/BusinessId'
       requestBody:
@@ -108,10 +110,12 @@ paths:
             schema:
               $ref: '#/components/schemas/VerificationRequest'
             example:
-              registration_number: 000-00-00000
+              business_number: '0000000000'
+              representative_name: Fictional Owner
+              opening_date: '2024-03-01'
       responses:
-        '202':
-          description: Success.
+        '200':
+          description: Re-application recorded; the business is `pending` again.
           content:
             application/json:
               schema:
@@ -123,23 +127,143 @@ paths:
                     $ref: '#/components/schemas/Verification'
               example:
                 data:
-                  status: pending
+                  verification_status: pending
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/RateLimited'
       security:
       - bearerAuth: []
-      description: Open decision, see docs/endpoints.md; shape is a placeholder. This is also the retry
-        path for businesses in `rejected` or `pending` state; retries count toward the same limit
-        as POST /v1/businesses (5 attempts per 10 minutes per user), and the 429 RATE_LIMITED response
-        applies.
+      description: Owner only. Replaces the old registration_number request. Allowed only while the
+        business is `rejected`; any other state gives 409 REQUEST_INVALID_STATE. Retries count toward
+        the same limit as POST /v1/businesses (5 attempts per 10 minutes per user), and the 429
+        RATE_LIMITED response applies.
+  /v1/admin/business-verifications:
+    get:
+      tags:
+      - admin
+      summary: List pending business verifications (E-05)
+      operationId: get_v1_admin_business_verifications
+      x-status: draft
+      responses:
+        '200':
+          description: Pending applications, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminBusinessVerification'
+              example:
+                data:
+                - business_id: 1
+                  business_name: Fictional Cafe
+                  business_number: '0000000000'
+                  representative_name: Fictional Owner
+                  applied_at: '2026-12-25T09:00:00Z'
+                  attempt_count: 1
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      security:
+      - bearerAuth: []
+      description: Admin only. This is the only operation that returns a business_number of another user.
+  /v1/admin/business-verifications/{id}/approve:
+    post:
+      tags:
+      - admin
+      summary: Approve a business verification (E-06)
+      operationId: post_v1_admin_business_verifications_id_approve
+      x-status: draft
+      parameters:
+      - $ref: '#/components/parameters/BusinessVerificationId'
+      responses:
+        '200':
+          description: Approved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminApproved'
+              example:
+                data:
+                  verification_status: verified
+                  verified_at: '2026-12-25T09:30:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+      security:
+      - bearerAuth: []
+      description: Admin only; no request body. 409 REQUEST_INVALID_STATE when the business is not `pending`.
+  /v1/admin/business-verifications/{id}/reject:
+    post:
+      tags:
+      - admin
+      summary: Reject a business verification (E-07)
+      operationId: post_v1_admin_business_verifications_id_reject
+      x-status: draft
+      parameters:
+      - $ref: '#/components/parameters/BusinessVerificationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRejectRequest'
+            example:
+              reason: Representative name does not match the registration.
+      responses:
+        '200':
+          description: Rejected.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Verification'
+              example:
+                data:
+                  verification_status: rejected
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+      security:
+      - bearerAuth: []
+      description: Admin only. reason is required and non-empty. 409 REQUEST_INVALID_STATE when the
+        business is not `pending`.
   /v1/businesses/{business_id}/intro-draft:
     post:
       tags:
@@ -199,7 +323,7 @@ paths:
     post:
       tags:
       - business-profile
-      summary: Record consents
+      summary: Record consents (E-23)
       operationId: post_v1_me_consents
       x-status: draft
       requestBody:
@@ -210,17 +334,34 @@ paths:
               $ref: '#/components/schemas/ConsentRequest'
             example:
               consents:
-              - type: TERMS
+              - type: ai_external_transfer
                 accepted: true
       responses:
-        '204':
-          description: Success, no body.
+        '200':
+          description: The consents as recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ConsentsRecorded'
+              example:
+                data:
+                  consents:
+                  - type: ai_external_transfer
+                    accepted: true
+                    recorded_at: '2026-12-25T09:00:00Z'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '422':
           $ref: '#/components/responses/ValidationFailed'
       security:
       - bearerAuth: []
+      description: 'Type `ai_external_transfer` is the one the AI guard reads (app/api/deps.py); other
+        type names are not defined yet.'
   /v1/recommendations:
     post:
       tags:
@@ -886,6 +1027,16 @@ components:
         format: int64
         minimum: 1
       example: 1
+    BusinessVerificationId:
+      name: id
+      in: path
+      required: true
+      description: Business id of the verification being reviewed (same value as business_id in E-05).
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+      example: 1
     BusinessId:
       name: business_id
       in: path
@@ -977,6 +1128,20 @@ components:
             error:
               code: REQUEST_INVALID_STATE
               message: Request is not in a state that allows this action.
+              details: []
+    BusinessNumberDuplicate:
+      description: The business number is already registered.
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: BUSINESS_NUMBER_DUPLICATE
+              message: This business number is already registered.
               details: []
     ValidationFailed:
       description: Request body/params invalid.
@@ -1118,6 +1283,7 @@ components:
               - CONSENT_REQUIRED
               - NOT_FOUND
               - REQUEST_INVALID_STATE
+              - BUSINESS_NUMBER_DUPLICATE
               - REQUEST_VALIDATION_FAILED
               - RATE_LIMITED
               - AI_LIMIT_EXCEEDED
@@ -1624,20 +1790,30 @@ components:
           description: Optional; see endpoints.md F1.
     VerificationRequest:
       type: object
-      x-status: tbd
-      description: Registry lookup vs document upload undecided.
+      x-status: draft
+      description: Re-application after rejection; replaces registration_number.
       required:
-      - registration_number
+      - business_number
+      - representative_name
       properties:
-        registration_number:
+        business_number:
           type: string
+          pattern: ^[0-9]{10}$
+          description: Digits only, no hyphens.
+        representative_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        opening_date:
+          type: string
+          format: date
     Verification:
       type: object
-      x-status: tbd
+      x-status: draft
       required:
-      - status
+      - verification_status
       properties:
-        status:
+        verification_status:
           type: string
           enum:
           - pending
@@ -1649,14 +1825,16 @@ components:
       description: Only these fields; the app completes the rest of the profile directly in Supabase.
       required:
       - business_number
-      - business_name
-      - opening_date
-      - category
+      - representative_name
       properties:
         business_number:
           type: string
           pattern: ^[0-9]{10}$
           description: Digits only, no hyphens (assumption).
+        representative_name:
+          type: string
+          minLength: 1
+          maxLength: 100
         business_name:
           type: string
           minLength: 1
@@ -1670,14 +1848,66 @@ components:
       type: object
       x-status: draft
       required:
-      - id
+      - business_id
       - verification_status
       properties:
-        id:
+        business_id:
           type: integer
           minimum: 1
         verification_status:
-          $ref: '#/components/schemas/Verification/properties/status'
+          $ref: '#/components/schemas/Verification/properties/verification_status'
+    AdminBusinessVerification:
+      type: object
+      x-status: draft
+      required:
+      - business_id
+      - business_name
+      - business_number
+      - representative_name
+      - applied_at
+      - attempt_count
+      properties:
+        business_id:
+          type: integer
+          minimum: 1
+        business_name:
+          type:
+          - string
+          - 'null'
+        business_number:
+          type: string
+          pattern: ^[0-9]{10}$
+        representative_name:
+          type: string
+        applied_at:
+          type: string
+          format: date-time
+        attempt_count:
+          type: integer
+          minimum: 1
+    AdminApproved:
+      type: object
+      x-status: draft
+      required:
+      - verification_status
+      - verified_at
+      properties:
+        verification_status:
+          type: string
+          enum:
+          - verified
+        verified_at:
+          type: string
+          format: date-time
+    AdminRejectRequest:
+      type: object
+      x-status: draft
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
     IntroDraftRequest:
       type: object
       description: Profile fields used as AI input.
@@ -1715,9 +1945,32 @@ components:
             properties:
               type:
                 type: string
-                description: Consent types not yet defined; TERMS is an example.
+                minLength: 1
+                description: Only `ai_external_transfer` is defined (read by the AI guard); do not invent other names.
               accepted:
                 type: boolean
+    ConsentsRecorded:
+      type: object
+      x-status: draft
+      required:
+      - consents
+      properties:
+        consents:
+          type: array
+          items:
+            type: object
+            required:
+            - type
+            - accepted
+            - recorded_at
+            properties:
+              type:
+                type: string
+              accepted:
+                type: boolean
+              recorded_at:
+                type: string
+                format: date-time
     Recommendation:
       allOf:
       - $ref: '#/components/schemas/AIGeneratedMeta'

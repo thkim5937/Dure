@@ -164,9 +164,10 @@ def test_business_registration_operation_documents_responses():
 
 def test_business_registration_request_schema():
     schema = SCHEMAS["BusinessRegistrationCreate"]
-    assert {"business_number", "business_name", "opening_date"} <= set(schema["required"])
+    assert set(schema["required"]) == {"business_number", "representative_name"}
     assert set(schema["properties"]) == {
         "business_number",
+        "representative_name",
         "business_name",
         "opening_date",
         "category",
@@ -181,8 +182,8 @@ def test_business_registered_response_schema():
         "data"
     ]
     registered = _resolve(data)
-    assert {"id", "verification_status"} <= set(registered["required"])
-    assert registered["properties"]["id"]["type"] == "integer"
+    assert {"business_id", "verification_status"} <= set(registered["required"])
+    assert registered["properties"]["business_id"]["type"] == "integer"
     status = _resolve(registered["properties"]["verification_status"])
     assert set(status["enum"]) == {"pending", "verified", "rejected"}
 
@@ -327,3 +328,123 @@ def test_business_profile_category_enum_matches_code():
     enum = SCHEMAS["BusinessProfile"]["properties"]["category"]["enum"]
     assert enum == list(CATEGORIES)
     assert "x-provisional" not in SCHEMAS["BusinessProfile"]["properties"]["category"]
+
+
+# v0.4 signup and business verification (E-03 to E-07, E-23)
+ADMIN_OPS = [
+    ("GET", "/v1/admin/business-verifications"),
+    ("POST", "/v1/admin/business-verifications/{id}/approve"),
+    ("POST", "/v1/admin/business-verifications/{id}/reject"),
+]
+
+
+def _data(op, code):
+    body = op["responses"][code]["content"]["application/json"]["schema"]
+    return _resolve(_resolve(body)["properties"]["data"])
+
+
+def _codes(op):
+    return set(op["responses"])
+
+
+def test_e03_responses_and_duplicate_code():
+    op = _operations()[("POST", "/v1/businesses")]
+    assert {"201", "401", "409", "422", "429"} == _codes(op)
+    ex = op["responses"]["201"]["content"]["application/json"]["example"]["data"]
+    assert ex["verification_status"] == "pending"
+    dup = SPEC["components"]["responses"]["BusinessNumberDuplicate"]
+    assert dup["content"]["application/json"]["example"]["error"]["code"] == "BUSINESS_NUMBER_DUPLICATE"
+    assert op["responses"]["409"]["$ref"].endswith("/BusinessNumberDuplicate")
+    enum = SCHEMAS["ErrorResponse"]["properties"]["error"]["properties"]["code"]["enum"]
+    assert "BUSINESS_NUMBER_DUPLICATE" in enum
+    assert ErrorCode.BUSINESS_NUMBER_DUPLICATE.value == "BUSINESS_NUMBER_DUPLICATE"
+
+
+def test_e04_reapply_contract():
+    op = _operations()[("POST", "/v1/businesses/{business_id}/verification")]
+    assert op["x-status"] == "draft"
+    assert {"200", "401", "403", "404", "409", "422", "429"} == _codes(op)
+    req = SCHEMAS["VerificationRequest"]
+    assert set(req["required"]) == {"business_number", "representative_name"}
+    assert set(req["properties"]) == {"business_number", "representative_name", "opening_date"}
+    assert "registration_number" not in req["properties"]
+    assert _data(op, "200")["required"] == ["verification_status"]
+
+
+def test_e05_admin_list_contract():
+    op = _operations()[ADMIN_OPS[0]]
+    assert {"200", "401", "403"} == _codes(op)
+    assert op["security"]
+    schema = _resolve(op["responses"]["200"]["content"]["application/json"]["schema"])
+    items = _resolve(_resolve(schema["properties"]["data"])["items"])
+    assert set(items["required"]) == {
+        "business_id",
+        "business_name",
+        "business_number",
+        "representative_name",
+        "applied_at",
+        "attempt_count",
+    }
+
+
+def test_e06_approve_contract():
+    op = _operations()[ADMIN_OPS[1]]
+    assert "requestBody" not in op
+    assert {"200", "401", "403", "404", "409"} == _codes(op)
+    data = _data(op, "200")
+    assert set(data["required"]) == {"verification_status", "verified_at"}
+    assert data["properties"]["verification_status"]["enum"] == ["verified"]
+
+
+def test_e07_reject_contract():
+    op = _operations()[ADMIN_OPS[2]]
+    assert {"200", "401", "403", "404", "409", "422"} == _codes(op)
+    req = SCHEMAS["AdminRejectRequest"]
+    assert req["required"] == ["reason"]
+    assert req["properties"]["reason"]["minLength"] == 1
+    ex = op["responses"]["200"]["content"]["application/json"]["example"]["data"]
+    assert ex == {"verification_status": "rejected"}
+
+
+def test_admin_paths_use_integer_id_and_bearer():
+    for key in ADMIN_OPS:
+        op = _operations()[key]
+        assert op["security"] == [{"bearerAuth": []}], key
+        assert op["x-status"] == "draft", key
+
+
+def test_e23_consents_contract():
+    op = _operations()[("POST", "/v1/me/consents")]
+    assert {"200", "401", "422"} == _codes(op)
+    req = SCHEMAS["ConsentRequest"]["properties"]["consents"]["items"]
+    assert set(req["required"]) == {"type", "accepted"}
+    example = op["requestBody"]["content"]["application/json"]["example"]
+    assert example["consents"][0]["type"] == "ai_external_transfer"
+    from app.api.deps import AI_CONSENT_ITEM
+
+    assert AI_CONSENT_ITEM == "ai_external_transfer"
+    item = _data(op, "200")["properties"]["consents"]["items"]
+    assert set(item["required"]) == {"type", "accepted", "recorded_at"}
+
+
+def _property_names(node, seen=None):
+    seen = set() if seen is None else seen
+    node = _resolve(node)
+    if not isinstance(node, dict) or id(node) in seen:
+        return set()
+    seen.add(id(node))
+    names = set(node.get("properties", {}))
+    for child in [*node.get("properties", {}).values(), node.get("items"), *node.get("allOf", [])]:
+        if child:
+            names |= _property_names(child, seen)
+    return names
+
+
+def test_business_number_only_in_admin_response():
+    for key, op in _operations().items():
+        if key in ADMIN_OPS[:1]:
+            continue
+        for code, resp in op["responses"].items():
+            body = _resolve(resp).get("content", {}).get("application/json", {}).get("schema")
+            if body:
+                assert "business_number" not in _property_names(body), (key, code)

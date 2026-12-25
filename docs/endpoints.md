@@ -2,10 +2,13 @@ INTERNAL DRAFT - not agreed with FE/UI/Data teammates yet.
 
 | Feature | Method | Path | Actor | Purpose | Status |
 |---|---|---|---|---|---|
-| F1 | POST | /v1/businesses | owner | Register a business; server-side verification; clients cannot insert business rows | draft |
-| F1 | POST | /v1/businesses/{business_id}/verification | owner | Verify business registration number (registry lookup vs document upload undecided) | tbd |
+| F1 | POST | /v1/businesses | any signed-in user | E-03 Register a business; business_number and representative_name required; returns business_id and verification_status pending; 409 BUSINESS_NUMBER_DUPLICATE | draft |
+| F1 | POST | /v1/businesses/{business_id}/verification | owner | E-04 Re-apply after rejection (business_number, representative_name, optional opening_date); returns verification_status pending; 409 REQUEST_INVALID_STATE | draft |
+| F1 | GET | /v1/admin/business-verifications | admin | E-05 Pending applications, oldest first (the only response that carries another user's business_number) | draft |
+| F1 | POST | /v1/admin/business-verifications/{id}/approve | admin | E-06 Approve; no body; returns verification_status verified and verified_at | draft |
+| F1 | POST | /v1/admin/business-verifications/{id}/reject | admin | E-07 Reject with a required non-empty reason; returns verification_status rejected | draft |
 | F1 | POST | /v1/businesses/{business_id}/intro-draft | owner | AI-generated one-line intro draft for the owner to edit | draft |
-| F1 | POST | /v1/me/consents | owner | Record consents | draft |
+| F1 | POST | /v1/me/consents | owner | E-23 Record consents; type ai_external_transfer is the one the AI guard reads; returns the recorded consents with recorded_at | draft |
 | F2 | POST | /v1/recommendations?business_id= | owner | E-10 Generate a new recommendation snapshot (max 3 items, no scores; 403 BUSINESS_NOT_VERIFIED) | draft |
 | F2 | GET | /v1/recommendations?business_id= | owner | E-11 Latest snapshot; 200 with empty items and empty_reason no_list_yet when none exists yet | draft |
 | F2 | GET | /v1/businesses/{id}/match-reasons?business_id= | owner | E-12 Reason codes for a counterpart business (no scores) | draft |
@@ -49,17 +52,18 @@ Removed from the backend contract (2026-10-08)
 POST /v1/businesses registers a business. The server does it because the database blocks client inserts into business_profiles and client writes to the verification fields (trigger nook_business_verification_guard, see docs/database.md).
 
 Flow:
-1. The app sends business_number, business_name, opening_date and category (the app completes the rest of the profile afterwards directly in Supabase).
+1. The app sends business_number and representative_name (required), and business_name, opening_date and category (optional); the app completes the rest of the profile afterwards directly in Supabase.
 2. The server calls the database function nook_consume_verification_attempt, which enforces the limit of 5 attempts per 10 minutes per user. Over the limit: 429 RATE_LIMITED.
-3. The server looks the number up with the tax authority, inserts the row and returns 201 with id and verification_status.
-
-Result mapping (assumption): valid number gives `verified`, invalid gives `rejected`, lookup unavailable gives `pending`.
+3. The server inserts the row with verification_status `pending` and returns 201 with business_id and verification_status.
+4. An admin lists pending applications (E-05, oldest first) and approves (E-06, `verified`) or rejects with a reason (E-07, `rejected`).
+5. After a rejection the owner re-applies with E-04; the business goes back to `pending`. E-04 in any other state gives 409 REQUEST_INVALID_STATE.
 
 Other points:
 - The business number is digits only, 10 characters, no hyphens (assumption).
-- The lookup uses the user's registered legal name (assumption). The external lookup request fields are unverified: verify them against the official API documentation before implementation.
-- A business_number that is already registered gives 409 REQUEST_INVALID_STATE. Trade-off: a rejected row keeps its number reserved, because business_number is unique.
-- Businesses in `pending` or `rejected` state retry through POST /v1/businesses/{business_id}/verification; retries count toward the same limit.
+- A business_number that is already registered gives 409 BUSINESS_NUMBER_DUPLICATE (new error code, HTTP 409). A rejected row keeps its number reserved, because business_number is unique.
+- The business_number of another user never appears in a non-admin response; E-05 is the only one that returns it.
+- Retries (E-04) count toward the same 5-per-10-minutes limit.
+- E-23 consent type `ai_external_transfer` is the one the AI guard reads (app/api/deps.py); no other type names are defined.
 
 Error code RATE_LIMITED (HTTP 429) is new: too many verification attempts.
 
