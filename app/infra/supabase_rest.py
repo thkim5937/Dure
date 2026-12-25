@@ -71,6 +71,8 @@ class SupabaseRestClient:
             "Accept": "application/json",
             "Content-Type": "application/json",
         }
+        if key.startswith("sb_secret_"):  # new secret keys are not JWTs: apikey header only
+            del h["Authorization"]
         if prefer:
             h["Prefer"] = "return=representation"
         return h

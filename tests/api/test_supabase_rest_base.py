@@ -205,3 +205,28 @@ def test_endpoint_hits_rest_v1_and_succeeds(supabase, name, user, method, path, 
     assert fake.requests, "no PostgREST request captured"
     assert all(r.url.path.startswith("/rest/v1/") for r in fake.requests), [r.url.path for r in fake.requests]
     assert all(r.url.host == "proj.test" for r in fake.requests)
+
+
+def _sent_headers(key):
+    from app.infra.supabase_rest import SupabaseRestClient
+
+    seen = {}
+
+    def handler(request):
+        seen.update(request.headers)
+        return httpx.Response(200, json=[])
+
+    SupabaseRestClient(BARE_URL + "/rest/v1", SecretStr(key), transport=httpx.MockTransport(handler)).select("t")
+    return seen
+
+
+def test_sb_secret_key_sent_on_apikey_header_only():
+    h = _sent_headers("sb_secret_fake_key_for_tests")
+    assert h["apikey"] == "sb_secret_fake_key_for_tests"
+    assert "authorization" not in h
+
+
+def test_legacy_jwt_key_keeps_apikey_and_bearer_headers():
+    h = _sent_headers("fake.legacy.jwt")
+    assert h["apikey"] == "fake.legacy.jwt"
+    assert h["authorization"] == "Bearer fake.legacy.jwt"
