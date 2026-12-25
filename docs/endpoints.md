@@ -7,7 +7,7 @@ INTERNAL DRAFT - not agreed with FE/UI/Data teammates yet.
 | F1 | GET | /v1/admin/business-verifications | admin | E-05 Pending applications, oldest first (the only response that carries another user's business_number) | draft |
 | F1 | POST | /v1/admin/business-verifications/{id}/approve | admin | E-06 Approve; no body; returns verification_status verified and verified_at | draft |
 | F1 | POST | /v1/admin/business-verifications/{id}/reject | admin | E-07 Reject with a required non-empty reason; returns verification_status rejected | draft |
-| F1 | POST | /v1/businesses/{business_id}/intro-draft | owner | AI-generated one-line intro draft for the owner to edit | draft |
+| F1 | POST | /v1/businesses/{business_id}/intro-draft | owner | AI-generated one-line intro draft for the owner to edit (not in the launch line; not implemented) | draft |
 | F1 | POST | /v1/me/consents | owner | E-23 Record consents; type ai_external_transfer is the one the AI guard reads; returns the recorded consents with recorded_at | draft |
 | F2 | POST | /v1/recommendations?business_id= | owner | E-10 Generate a new recommendation snapshot (max 3 items, no scores; 403 BUSINESS_NOT_VERIFIED) | draft |
 | F2 | GET | /v1/recommendations?business_id= | owner | E-11 Latest snapshot; 200 with empty items and empty_reason no_list_yet when none exists yet | draft |
@@ -25,8 +25,8 @@ INTERNAL DRAFT - not agreed with FE/UI/Data teammates yet.
 | F6 | POST | /v1/collab-requests/{id}/images | participant | Generate an image from the saved final idea (no body); 201 generated or brief_only with a brief always present; 409 when no final idea is saved; AI-labeled | draft |
 | F6 | POST | /v1/collab-requests/{id}/images/{image_id}/revisions | participant | Revise an image with feedback (1 to 300 characters); creates a new image from the previous one; AI-labeled | draft |
 | F6 | GET | /v1/collab-requests/{id}/images | participant | Images of this project, oldest first | draft |
-| F7 | POST | /v1/public/coupons/{code}/scan | guest | Record coupon/QR scan or redemption (scope undecided) | tbd |
-| F7 | GET | /v1/me/measurements | owner | Coupon/QR effect results (scope undecided) | tbd |
+| F7 | POST | /v1/public/coupons/{code}/scan | guest | Record coupon/QR scan or redemption (scope undecided) (not in the launch line; not implemented) | tbd |
+| F7 | GET | /v1/me/measurements | owner | Coupon/QR effect results (scope undecided) (not in the launch line; not implemented) | tbd |
 
 Removed from the backend contract (2026-10-08)
 
