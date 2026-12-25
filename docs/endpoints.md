@@ -19,7 +19,12 @@ INTERNAL DRAFT - not agreed with FE/UI/Data teammates yet.
 | F3 | POST | /v1/ai/request-message | owner | E-18 AI draft of the request message; not stored; AI-labeled | draft |
 | F6 | POST | /v1/collab-requests/{id}/ideas | owner | E-19 Exactly three AI collaboration ideas (no promo copy); AI-labeled | draft |
 | F6 | POST | /v1/collab-requests/{id}/ideas/{idea_id}/select | owner | E-21 Select one idea; stage becomes idea_ready | draft |
-| F6 | POST | /v1/collab-requests/{id}/contents | owner | E-22 Generate promotional content (format post/story/caption) for the selected idea; AI-labeled; 409 when no idea is selected | draft |
+| F6 | POST | /v1/collab-requests/{id}/contents | owner | E-22 Generate promotional content (format post/story/caption) for the selected idea; story adds composition, caption adds text per tone, all carry hashtags; AI-labeled; 409 when no idea is selected | draft |
+| F6 | GET | /v1/collab-requests/{id}/final-idea | participant | Shared final idea text; text and updated_at are null if never saved | draft |
+| F6 | PUT | /v1/collab-requests/{id}/final-idea | participant | Save the shared final idea (text 1 to 1000 characters); one text per project, last save wins | draft |
+| F6 | POST | /v1/collab-requests/{id}/images | participant | Generate an image from the saved final idea (no body); 201 generated or brief_only with a brief always present; 409 when no final idea is saved; AI-labeled | draft |
+| F6 | POST | /v1/collab-requests/{id}/images/{image_id}/revisions | participant | Revise an image with feedback (1 to 300 characters); creates a new image from the previous one; AI-labeled | draft |
+| F6 | GET | /v1/collab-requests/{id}/images | participant | Images of this project, oldest first | draft |
 | F7 | POST | /v1/public/coupons/{code}/scan | guest | Record coupon/QR scan or redemption (scope undecided) | tbd |
 | F7 | GET | /v1/me/measurements | owner | Coupon/QR effect results (scope undecided) | tbd |
 

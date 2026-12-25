@@ -925,7 +925,303 @@ paths:
       security:
       - bearerAuth: []
       description: 'AI operation. 409 REQUEST_INVALID_STATE when no idea is selected. 403 AUTH_FORBIDDEN
-        for a non-participant or 403 CONSENT_REQUIRED. Response carries `ai_generated` and `disclosure`.'
+        for a non-participant or 403 CONSENT_REQUIRED. Response carries `ai_generated` and `disclosure`.
+        v0.4 (additive): a story also returns `composition`, a caption also returns `caption_texts` (one
+        text per tone), and every result carries `hashtags`; `title` and `body` are unchanged.'
+  /v1/collab-requests/{id}/final-idea:
+    get:
+      tags:
+      - ideas
+      summary: Read the shared final idea (v0.4)
+      operationId: get_v1_collab_requests_id_final_idea
+      x-status: draft
+      parameters:
+      - $ref: '#/components/parameters/CollabRequestId'
+      responses:
+        '200':
+          description: The saved final idea; `text` and `updated_at` are null if it was never saved.
+          headers: *reqid_header
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FinalIdea'
+              example:
+                data:
+                  text: Weekend pop-up corner at both shops, with a shared stamp card.
+                  updated_at: '2026-12-20T09:30:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - bearerAuth: []
+      description: 'Either participant of the collaboration may call it. 403 AUTH_FORBIDDEN for a non-participant.
+        409 REQUEST_INVALID_STATE when the request is not accepted. The path `id` is the collaboration
+        request id (int64), the same as E-19, E-21 and E-22.'
+    put:
+      tags:
+      - ideas
+      summary: Save the shared final idea (v0.4)
+      operationId: put_v1_collab_requests_id_final_idea
+      x-status: draft
+      parameters:
+      - $ref: '#/components/parameters/CollabRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinalIdeaUpdate'
+            example:
+              text: Weekend pop-up corner at both shops, with a shared stamp card.
+      responses:
+        '200':
+          description: Saved. Returns the stored text and the save time.
+          headers: *reqid_header
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FinalIdea'
+              example:
+                data:
+                  text: Weekend pop-up corner at both shops, with a shared stamp card.
+                  updated_at: '2026-12-20T09:30:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - bearerAuth: []
+      description: 'Either participant of the collaboration may call it. There is one shared text per
+        project and the last save wins. 403 AUTH_FORBIDDEN for a non-participant. 409 REQUEST_INVALID_STATE
+        when the request is not accepted. 422 REQUEST_VALIDATION_FAILED when `text` is missing or not
+        1 to 1000 characters.'
+  /v1/collab-requests/{id}/images:
+    get:
+      tags:
+      - ideas
+      summary: List the generated images of this project (v0.4)
+      operationId: get_v1_collab_requests_id_images
+      x-status: draft
+      parameters:
+      - $ref: '#/components/parameters/CollabRequestId'
+      responses:
+        '200':
+          description: Images of this project, oldest first. Empty list when none were generated.
+          headers: *reqid_header
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ImageList'
+              example:
+                data:
+                  images:
+                  - image_id: 1
+                    image_url: https://example.test/images/1.png
+                    parent_image_id: null
+                    created_at: '2026-12-20T09:35:00Z'
+                  - image_id: 2
+                    image_url: https://example.test/images/2.png
+                    parent_image_id: 1
+                    created_at: '2026-12-20T09:40:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      security:
+      - bearerAuth: []
+      description: 'Either participant of the collaboration may call it. 403 AUTH_FORBIDDEN for a non-participant.
+        409 REQUEST_INVALID_STATE when the request is not accepted.'
+    post:
+      tags:
+      - ideas
+      summary: Generate an image from the saved final idea (v0.4)
+      operationId: post_v1_collab_requests_id_images
+      x-status: draft
+      parameters:
+      - $ref: '#/components/parameters/CollabRequestId'
+      responses:
+        '201':
+          description: 'Result of the generation. The brief is always present, including when the image
+            succeeds. When the image could not be produced, `status` is brief_only, `image` is null and
+            `fallback_reason` says why.'
+          headers: *reqid_header
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GeneratedImage'
+              example:
+                data:
+                  status: generated
+                  image:
+                    image_id: 1
+                    image_url: https://example.test/images/1.png
+                    parent_image_id: null
+                    created_at: '2026-12-20T09:35:00Z'
+                  brief:
+                    purpose: Announce the weekend pop-up corner.
+                    copy: Two shops, one weekend.
+                    composition_mood: Warm, bright, shoppers at a shared counter.
+                    color_and_size: Cream and green, 1080x1080.
+                    hashtags:
+                    - '#NOOK'
+                    - '#popup'
+                  fallback_reason: null
+                  ai_generated: true
+                  disclosure: This content was generated by AI.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+        '429':
+          $ref: '#/components/responses/AiLimitExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AiUnavailable'
+        '504':
+          $ref: '#/components/responses/AiTimeout'
+      security:
+      - bearerAuth: []
+      description: 'AI operation, no body; it uses the saved final idea. Either participant of the collaboration
+        may call it. 403 AUTH_FORBIDDEN for a non-participant, 403 BUSINESS_NOT_VERIFIED or 403 CONSENT_REQUIRED.
+        409 REQUEST_INVALID_STATE when no final idea is saved. 429 AI_LIMIT_EXCEEDED at the daily AI
+        limit. 503 AI_UNAVAILABLE or 504 AI_TIMEOUT when not even the brief could be produced; when only
+        the image fails, the response is 201 brief_only with a `fallback_reason`. The server applies the
+        product restriction rules to the image prompt and masks personal data in the final idea before
+        any provider call. Response carries `ai_generated` and `disclosure`; the client must show the
+        disclosure.'
+  /v1/collab-requests/{id}/images/{image_id}/revisions:
+    post:
+      tags:
+      - ideas
+      summary: Revise an image with feedback (v0.4)
+      operationId: post_v1_collab_requests_id_images_image_id_revisions
+      x-status: draft
+      parameters:
+      - $ref: '#/components/parameters/CollabRequestId'
+      - name: image_id
+        in: path
+        required: true
+        description: Image id from the images list or from a previous generation.
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+        example: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImageRevisionCreate'
+            example:
+              feedback: Make the background lighter and the text larger.
+      responses:
+        '201':
+          description: 'A new image created from the previous one (`parent_image_id` is the image revised).
+            Same body as the first generation, with the same brief_only fallback.'
+          headers: *reqid_header
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GeneratedImage'
+              example:
+                data:
+                  status: generated
+                  image:
+                    image_id: 2
+                    image_url: https://example.test/images/2.png
+                    parent_image_id: 1
+                    created_at: '2026-12-20T09:40:00Z'
+                  brief:
+                    purpose: Announce the weekend pop-up corner.
+                    copy: Two shops, one weekend.
+                    composition_mood: Lighter background, larger headline.
+                    color_and_size: Cream and green, 1080x1080.
+                    hashtags:
+                    - '#NOOK'
+                    - '#popup'
+                  fallback_reason: null
+                  ai_generated: true
+                  disclosure: This content was generated by AI.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/DemoForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/AiLimitExceeded'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/AiUnavailable'
+        '504':
+          $ref: '#/components/responses/AiTimeout'
+      security:
+      - bearerAuth: []
+      description: 'AI operation. Either participant of the collaboration may call it. 403 AUTH_FORBIDDEN
+        for a non-participant, 403 BUSINESS_NOT_VERIFIED or 403 CONSENT_REQUIRED. 404 NOT_FOUND when
+        the image is not part of this project. 409 REQUEST_INVALID_STATE when the request is not accepted.
+        422 REQUEST_VALIDATION_FAILED when `feedback` is missing or not 1 to 300 characters. 429
+        AI_LIMIT_EXCEEDED at the daily AI limit. 503 AI_UNAVAILABLE or 504 AI_TIMEOUT when not even the
+        brief could be produced. The server applies the product restriction rules to the image prompt
+        and masks personal data in the final idea and in the feedback before any provider call. Response
+        carries `ai_generated` and `disclosure`.'
   /v1/public/coupons/{code}/scan:
     post:
       tags:
@@ -1682,8 +1978,155 @@ components:
             type: string
           hashtags:
             type: array
+            description: Present for every format (v0.4).
             items:
               type: string
+          composition:
+            type:
+            - string
+            - 'null'
+            description: 'v0.4, additive. Layout/composition suggestion; set when format is story, null
+              otherwise.'
+          caption_texts:
+            type:
+            - array
+            - 'null'
+            description: 'v0.4, additive. One text per tone; set when format is caption, null otherwise.
+              The tone values are an assumption.'
+            items:
+              type: object
+              required:
+              - tone
+              - text
+              properties:
+                tone:
+                  type: string
+                text:
+                  type: string
+    FinalIdea:
+      type: object
+      description: One shared text per project; last save wins.
+      required:
+      - text
+      - updated_at
+      properties:
+        text:
+          type:
+          - string
+          - 'null'
+          description: Null if never saved.
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    FinalIdeaUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    ImageRevisionCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - feedback
+      properties:
+        feedback:
+          type: string
+          minLength: 1
+          maxLength: 300
+    ImageItem:
+      type: object
+      required:
+      - image_id
+      - image_url
+      - parent_image_id
+      - created_at
+      properties:
+        image_id:
+          type: integer
+          format: int64
+        image_url:
+          type: string
+          format: uri
+        parent_image_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: The image this one was revised from; null for a first generation.
+        created_at:
+          type: string
+          format: date-time
+    ImageList:
+      type: object
+      required:
+      - images
+      properties:
+        images:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: '#/components/schemas/ImageItem'
+    ImageBrief:
+      type: object
+      required:
+      - purpose
+      - copy
+      - composition_mood
+      - color_and_size
+      - hashtags
+      properties:
+        purpose:
+          type: string
+        copy:
+          type: string
+        composition_mood:
+          type: string
+        color_and_size:
+          type: string
+        hashtags:
+          type: array
+          items:
+            type: string
+    GeneratedImage:
+      allOf:
+      - $ref: '#/components/schemas/AIGeneratedMeta'
+      - type: object
+        required:
+        - status
+        - image
+        - brief
+        - fallback_reason
+        properties:
+          status:
+            type: string
+            enum:
+            - generated
+            - brief_only
+          image:
+            description: Null when status is brief_only.
+            oneOf:
+            - $ref: '#/components/schemas/ImageItem'
+            - type: 'null'
+          brief:
+            $ref: '#/components/schemas/ImageBrief'
+          fallback_reason:
+            type:
+            - string
+            - 'null'
+            enum:
+            - safety_blocked
+            - timeout
+            - unavailable
+            - cost_cap
+            - null
+            description: Null when status is generated.
     BusinessProfile:
       type: object
       required:

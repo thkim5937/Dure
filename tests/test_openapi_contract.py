@@ -448,3 +448,136 @@ def test_business_number_only_in_admin_response():
             body = _resolve(resp).get("content", {}).get("application/json", {}).get("schema")
             if body:
                 assert "business_number" not in _property_names(body), (key, code)
+
+
+# v0.4 final idea, image generation and feedback revision (roadmap L6-01 to L6-05)
+P = "/v1/collab-requests/{id}"
+FINAL = ("GET", f"{P}/final-idea"), ("PUT", f"{P}/final-idea")
+IMG_POST = ("POST", f"{P}/images")
+IMG_LIST = ("GET", f"{P}/images")
+IMG_REV = ("POST", f"{P}/images/{{image_id}}/revisions")
+V04_OPS = [*FINAL, IMG_POST, IMG_LIST, IMG_REV]
+AI_ERRORS = {"401", "403", "404", "409", "429", "500", "503", "504"}  # what E-19 declares
+
+
+def test_v04_ops_are_draft_bearer_and_in_table():
+    ops, rows = _operations(), _table_rows()
+    for key in V04_OPS:
+        assert ops[key]["x-status"] == "draft" == rows[key], key
+        assert ops[key]["security"] == [{"bearerAuth": []}], key
+        ids = [p for p in _params(SPEC["paths"][key[1]], ops[key]) if p["in"] == "path"]
+        assert ids[0]["name"] == "id" and ids[0]["schema"]["type"] == "integer", key
+
+
+def test_v04_image_id_is_int64_path_param():
+    params = _params({}, _operations()[IMG_REV])
+    image_id = next(p for p in params if p["name"] == "image_id")
+    assert image_id["in"] == "path" and image_id["required"] is True
+    assert image_id["schema"]["type"] == "integer" and image_id["schema"]["format"] == "int64"
+
+
+def test_final_idea_contract():
+    ops = _operations()
+    put = ops[FINAL[1]]
+    body = _resolve(_resolve(put["requestBody"]["content"]["application/json"]["schema"]))
+    assert body["required"] == ["text"] and set(body["properties"]) == {"text"}
+    assert (body["properties"]["text"]["minLength"], body["properties"]["text"]["maxLength"]) == (
+        1,
+        1000,
+    )
+    assert {"200", "401", "403", "404", "409", "422", "500"} == _codes(put)
+    assert {"200", "401", "403", "404", "409", "500"} == _codes(ops[FINAL[0]])
+    for key in FINAL:
+        data = _data(ops[key], "200")
+        assert set(data["required"]) == {"text", "updated_at"}, key
+        assert "null" in data["properties"]["text"]["type"], key
+        assert "null" in data["properties"]["updated_at"]["type"], key
+
+
+def test_image_post_has_no_body_and_declares_e19_errors():
+    op = _operations()[IMG_POST]
+    assert "requestBody" not in op
+    assert AI_ERRORS | {"201"} == _codes(op)
+    assert "409 REQUEST_INVALID_STATE when no final idea is saved" in op["description"]
+
+
+def test_image_revision_contract():
+    op = _operations()[IMG_REV]
+    body = _resolve(op["requestBody"]["content"]["application/json"]["schema"])
+    assert body["required"] == ["feedback"] and set(body["properties"]) == {"feedback"}
+    fb = body["properties"]["feedback"]
+    assert (fb["minLength"], fb["maxLength"]) == (1, 300)
+    assert AI_ERRORS | {"201", "422"} == _codes(op)
+
+
+def test_image_results_share_one_shape():
+    ops = _operations()
+    assert (
+        ops[IMG_POST]["responses"]["201"]["content"]["application/json"]["schema"]
+        == ops[IMG_REV]["responses"]["201"]["content"]["application/json"]["schema"]
+    )
+    props = _success(ops[IMG_POST], "201")
+    assert set(props) == {
+        "status",
+        "image",
+        "brief",
+        "fallback_reason",
+        "ai_generated",
+        "disclosure",
+    }
+    assert props["status"]["enum"] == ["generated", "brief_only"]
+    assert [v for v in props["fallback_reason"]["enum"] if v] == [
+        "safety_blocked",
+        "timeout",
+        "unavailable",
+        "cost_cap",
+    ]
+    assert None in props["fallback_reason"]["enum"]
+    required = {*SCHEMAS["GeneratedImage"]["allOf"][1]["required"]}
+    assert {"image", "brief", "fallback_reason"} <= required  # brief is always present
+    brief = SCHEMAS["ImageBrief"]
+    names = {"purpose", "copy", "composition_mood", "color_and_size", "hashtags"}
+    assert set(brief["required"]) == names == set(brief["properties"])
+    assert brief["properties"]["hashtags"]["type"] == "array"
+    image = SCHEMAS["ImageItem"]
+    assert set(image["required"]) == {"image_id", "image_url", "parent_image_id", "created_at"}
+    assert "null" in image["properties"]["parent_image_id"]["type"]
+
+
+def test_image_list_is_oldest_first_items():
+    op = _operations()[IMG_LIST]
+    assert {"200", "401", "403", "404", "409", "500"} == _codes(op)
+    data = _data(op, "200")
+    assert data["properties"]["images"]["description"] == "Oldest first."
+    assert _resolve(data["properties"]["images"]["items"]) == SCHEMAS["ImageItem"]
+    ex = op["responses"]["200"]["content"]["application/json"]["example"]["data"]["images"]
+    assert [i["created_at"] for i in ex] == sorted(i["created_at"] for i in ex)
+
+
+def test_v04_ai_ops_state_masking_and_restriction_rules():
+    ops = _operations()
+    for key in (IMG_POST, IMG_REV):
+        text = " ".join(ops[key]["description"].split())
+        assert "product restriction rules to the image prompt" in text, key
+        assert "masks personal data" in text and "before any provider call" in text, key
+    assert "final idea and in the feedback" in " ".join(ops[IMG_REV]["description"].split())
+
+
+def test_e22_extended_additively():
+    props = _flat_props(SCHEMAS["GeneratedContent"])
+    # nothing removed or renamed
+    assert {
+        "content_id",
+        "format",
+        "title",
+        "body",
+        "hashtags",
+        "ai_generated",
+        "disclosure",
+    } <= set(props)
+    assert {"composition", "caption_texts"} <= set(props)
+    required = set(SCHEMAS["GeneratedContent"]["allOf"][1]["required"])
+    assert required == {"content_id", "format", "title", "body", "hashtags"}
+    item = _resolve(props["caption_texts"]["items"])
+    assert set(item["required"]) == {"tone", "text"}
+    assert "null" in props["composition"]["type"] and "null" in props["caption_texts"]["type"]
