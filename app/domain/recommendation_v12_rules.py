@@ -31,7 +31,7 @@ REASON_LOC_EXACT = 1.0
 # Catalogs. Customers, time slots and mood tags are the existing app.domain.catalog values.
 CATEGORIES = (
     "bakery", "bar", "bookstore", "cafe", "fitness", "flower",
-    "gallery", "pottery", "restaurant", "vintage", "activity",
+    "gallery", "pottery", "restaurant", "vintage", "activity", "other",
 )  # fmt: skip
 TARGET_CUSTOMER_VALUES = TARGET_CUSTOMERS
 TIME_SLOTS = SLOW_TIMES
@@ -39,7 +39,7 @@ MOOD_TAG_VALUES = MOOD_TAGS
 COLLAB_TYPES = tuple(CollabType)
 F_AND_B = frozenset({"bakery", "bar", "cafe", "restaurant"})
 
-# Symmetric table, stored once per unordered pair (55 entries).
+# Symmetric table, stored once per unordered pair (55 entries). "other" has no entries: it scores COMPAT_NEUTRAL.
 _ROWS: dict[str, dict[str, float]] = {
     "bakery": {"bar": 0.4, "bookstore": 0.6, "cafe": 0.7, "fitness": 0.3, "flower": 0.8,
                "gallery": 0.6, "pottery": 0.6, "restaurant": 0.5, "vintage": 0.5, "activity": 0.5},

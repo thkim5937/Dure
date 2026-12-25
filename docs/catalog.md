@@ -12,5 +12,5 @@ Source: database handoff v1, section 5. The code copy is `app/domain/catalog.py`
 
 - The API and the database store the English canonical values above. Korean labels exist only in the UI.
 - The database does **not** enforce these values (no CHECK constraints on the array columns), so the backend must validate them. `unknown_values(allowed, values)` returns the values that are not in the catalog.
-- `category` has no catalog: the taxonomy is undecided. The sample and OpenAPI lists are PROVISIONAL (lowercase snake_case ASCII, at most 50 characters).
+- `category` has 12 values (contract v0.4, `CATEGORIES` in `app/domain/recommendation_v12_rules.py`): bakery, bar, bookstore, cafe, fitness, flower, gallery, pottery, restaurant, vintage, activity, other. The database does not enforce this list (varchar(50), no CHECK), so the backend must validate it. `other` has no pair scores in `CATEGORY_COMPAT`; any pair with `other` scores `COMPAT_NEUTRAL` (0.5).
 - Column limits: business_name varchar(100), category varchar(50), district varchar(50).

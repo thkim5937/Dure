@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: NOOK API
-  version: 0.3.0
+  version: 0.4.0
   summary: DRAFT v0.3 - the 9 demo operations are pinned; the rest stays draft
   description: '**DRAFT v0.3 - the 9 demo operations (E-10, E-11, E-12, E-13, E-14, E-18, E-19, E-21,
     E-22) are pinned for the 2026-12-04 demo; other operations remain drafts.**
@@ -23,7 +23,7 @@ info:
 
 
     Option values for target_customers, slow_times and mood_tags are the canonical catalog (docs/catalog.md);
-    the category taxonomy is PROVISIONAL (undecided). All example shops are fictional.'
+    the category list is fixed at 12 values (v0.4). All example shops are fictional.'
 servers:
 - url: http://127.0.0.1:8000
   description: Local development
@@ -1529,7 +1529,7 @@ components:
       - ai_intro
       - district
       description: Field names follow the business_profiles columns. target_customers, slow_times and
-        mood_tags use the canonical catalog (docs/catalog.md); category is PROVISIONAL.
+        mood_tags use the canonical catalog (docs/catalog.md); category is the 12-value list.
       x-provisional: true
       properties:
         id:
@@ -1538,19 +1538,20 @@ components:
         category:
           type: string
           maxLength: 50
-          x-provisional: true
           enum:
-          - cafe
           - bakery
-          - restaurant
-          - bookstore
-          - flower_shop
-          - gallery
-          - fitness_studio
-          - pottery_workshop
-          - vintage_shop
           - bar
-          description: PROVISIONAL option list copied from data/samples/; the category taxonomy is undecided.
+          - bookstore
+          - cafe
+          - fitness
+          - flower
+          - gallery
+          - pottery
+          - restaurant
+          - vintage
+          - activity
+          - other
+          description: Business category (docs/catalog.md). The database does not enforce this list.
         target_customers:
           type: array
           minItems: 1

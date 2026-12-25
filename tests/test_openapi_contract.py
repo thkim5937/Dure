@@ -319,3 +319,11 @@ def test_ai_responses_carry_disclosure():
 def test_no_endpoint_not_implemented_wording():
     text = (ROOT / "api" / "openapi.yaml").read_text(encoding="utf-8")
     assert "No endpoint is implemented yet" not in text
+
+
+def test_business_profile_category_enum_matches_code():
+    from app.domain.recommendation_v12_rules import CATEGORIES
+
+    enum = SCHEMAS["BusinessProfile"]["properties"]["category"]["enum"]
+    assert enum == list(CATEGORIES)
+    assert "x-provisional" not in SCHEMAS["BusinessProfile"]["properties"]["category"]

@@ -5,8 +5,12 @@ import pytest
 import yaml
 
 from app.domain import recommendation_v12_rules as r
+from app.domain.recommendation_v12 import ShopProfile, s_cat
 
 SHEET = Path(__file__).parent / "fixtures" / "recommendation_v1_2_answer_sheet.yaml"
+
+
+SCORED = tuple(c for c in r.CATEGORIES if c != "other")
 
 
 def _compat(a: str, b: str) -> float:
@@ -14,15 +18,27 @@ def _compat(a: str, b: str) -> float:
 
 
 def test_symmetry_both_orders():
-    for a, b in combinations(r.CATEGORIES, 2):
+    for a, b in combinations(SCORED, 2):
         assert _compat(a, b) == _compat(b, a)
 
 
 def test_55_pairs_complete_no_diagonal():
-    assert len(r.CATEGORIES) == 11
+    assert len(SCORED) == 11
     assert len(r.CATEGORY_COMPAT) == 55
-    assert set(r.CATEGORY_COMPAT) == {frozenset(p) for p in combinations(r.CATEGORIES, 2)}
+    assert set(r.CATEGORY_COMPAT) == {frozenset(p) for p in combinations(SCORED, 2)}
     assert all(len(k) == 2 for k in r.CATEGORY_COMPAT)
+
+
+def _shop(category: str) -> ShopProfile:
+    return ShopProfile(1, category, frozenset(), frozenset(), None, frozenset(), "", frozenset(), False)
+
+
+def test_other_has_no_pair_scores_and_scores_neutral():
+    assert "other" in r.CATEGORIES
+    assert not any("other" in k for k in r.CATEGORY_COMPAT)
+    for c in r.CATEGORIES:
+        for a, b in ((c, "other"), ("other", c)):
+            assert s_cat(_shop(a), _shop(b)) == r.COMPAT_NEUTRAL
 
 
 def test_values_in_unit_range():
@@ -30,7 +46,7 @@ def test_values_in_unit_range():
 
 
 def test_f_and_b_invariant():
-    assert r.F_AND_B <= set(r.CATEGORIES)
+    assert r.F_AND_B <= set(SCORED)
     internal = [_compat(a, b) for a, b in combinations(sorted(r.F_AND_B), 2)]
     vs_fitness = [_compat(a, "fitness") for a in r.F_AND_B]
     assert min(internal) == 0.4

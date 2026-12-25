@@ -19,6 +19,7 @@ const CATEGORY_KO: Record<string, string> = {
   fitness: '피트니스', // v12
   vintage: '빈티지숍', // v12
   activity: '액티비티', // v12
+  other: '기타', // v12
 };
 
 // reason_codes: api/openapi.yaml:270-271 (예시), app/domain/recommendation_v12.py:180-187 (실제 생성 코드)
