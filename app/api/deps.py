@@ -14,6 +14,7 @@ from app.domain.ai_gateway import AIGateway, DailyCallLimiter
 from app.domain.auth import AuthenticatedOwner, AuthenticationFailed, Authenticator
 from app.domain.collab_request import CollabRequest
 from app.domain.collab_request_service import Clock, CollabRequestService, utc_now
+from app.domain.consents import ConsentRepository, consent_accepted
 from app.domain.repositories import (
     VERIFIED,
     BusinessAccess,
@@ -32,6 +33,7 @@ from app.infra.auth.supabase_jwt import JwksKeyProvider, SupabaseJwtVerifier
 from app.infra.fake_ai import FakeAIProvider
 from app.infra.memory.candidate_reader import InMemoryCandidateReader
 from app.infra.memory.collab_request_repository import InMemoryCollabRequestRepository
+from app.infra.memory.consent_repository import InMemoryConsentRepository
 from app.infra.memory.content_repository import InMemoryCollabContentRepository
 from app.infra.memory.content_store import InMemoryContentStore
 from app.infra.memory.demo_world import DemoWorld, parse_demo_owners
@@ -43,6 +45,7 @@ from app.infra.memory.recommendation_store import InMemoryRecommendationStore
 from app.infra.supabase.business_ownership import SupabaseBusinessOwnership
 from app.infra.supabase.candidate_reader import SupabaseCandidateReader
 from app.infra.supabase.collab_request_repository import SupabaseCollabRequestRepository
+from app.infra.supabase.consent_repository import SupabaseConsentRepository
 from app.infra.supabase.content_repository import SupabaseCollabContentRepository
 from app.infra.supabase.project_repository import SupabaseCollabProjectRepository
 from app.infra.supabase.recommendation_snapshot_repository import (
@@ -141,10 +144,29 @@ def verified_business(
 
 
 def ai_consent(user: Annotated[AuthenticatedOwner, Depends(current_user)]) -> AuthenticatedOwner:
+    # Reads the token's claims: a consent recorded by E-23 shows up after the client refreshes its session.
     consents = user.app_metadata.get(CONSENT_KEY)
-    if not isinstance(consents, dict) or consents.get(AI_CONSENT_ITEM) is not True:
+    if not isinstance(consents, dict) or not consent_accepted(consents.get(AI_CONSENT_ITEM)):
         raise AppError(ErrorCode.CONSENT_REQUIRED, "AI external transfer consent required.")
     return user
+
+
+@lru_cache
+def _memory_consents() -> ConsentRepository:
+    return InMemoryConsentRepository()
+
+
+@lru_cache
+def _supabase_consents(base_url: str, secret_key: str) -> ConsentRepository:
+    return SupabaseConsentRepository(base_url, SecretStr(secret_key))  # one connection pool per process
+
+
+def get_consent_repository() -> ConsentRepository:
+    if _supabase():
+        # Settings validation guarantees both values in supabase mode.
+        base = settings.SUPABASE_URL.rstrip("/") + "/auth/v1"
+        return _supabase_consents(base, settings.SUPABASE_SERVICE_ROLE_KEY.get_secret_value())
+    return _memory_consents()
 
 
 @lru_cache

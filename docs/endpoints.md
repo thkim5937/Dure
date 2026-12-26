@@ -8,7 +8,7 @@ INTERNAL DRAFT - not agreed with FE/UI/Data teammates yet.
 | F1 | POST | /v1/admin/business-verifications/{id}/approve | admin | E-06 Approve; no body; returns verification_status verified and verified_at | draft |
 | F1 | POST | /v1/admin/business-verifications/{id}/reject | admin | E-07 Reject with a required non-empty reason; returns verification_status rejected | draft |
 | F1 | POST | /v1/businesses/{business_id}/intro-draft | owner | AI-generated one-line intro draft for the owner to edit (not in the launch line; not implemented) | draft |
-| F1 | POST | /v1/me/consents | owner | E-23 Record consents; type ai_external_transfer is the one the AI guard reads; returns the recorded consents with recorded_at | draft |
+| F1 | POST | /v1/me/consents | owner | E-23 Record consents (any signed-in user); types ai_external_transfer, terms_of_service, privacy_policy, phone_collection; returns the recorded consents with recorded_at | draft |
 | F2 | POST | /v1/recommendations?business_id= | owner | E-10 Generate a new recommendation snapshot (max 3 items, no scores; 403 BUSINESS_NOT_VERIFIED) | draft |
 | F2 | GET | /v1/recommendations?business_id= | owner | E-11 Latest snapshot; 200 with empty items and empty_reason no_list_yet when none exists yet | draft |
 | F2 | GET | /v1/businesses/{id}/match-reasons?business_id= | owner | E-12 Reason codes for a counterpart business (no scores) | draft |
@@ -68,7 +68,8 @@ Other points:
 - A business_number that is already registered gives 409 BUSINESS_NUMBER_DUPLICATE (new error code, HTTP 409). A rejected row keeps its number reserved, because business_number is unique.
 - The business_number of another user never appears in a non-admin response; E-05 is the only one that returns it.
 - Retries (E-04) count toward the same 5-per-10-minutes limit.
-- E-23 consent type `ai_external_transfer` is the one the AI guard reads (app/api/deps.py); no other type names are defined.
+- E-23 consent types: `ai_external_transfer` (the one the AI guard reads, app/api/deps.py), `terms_of_service`, `privacy_policy`, `phone_collection`. The optional `version` defaults to `"1"` (assumption). The server stores `{accepted, version, recorded_at}` under `app_metadata.consents.<type>` through the Supabase Auth admin API; the same type, version and accepted again keeps the original `recorded_at`.
+- The AI guard reads the token claims, so after E-23 the client must refresh its session (`refreshSession()`) before the next AI call, or it still gets 403 CONSENT_REQUIRED.
 
 Error code RATE_LIMITED (HTTP 429) is new: too many verification attempts.
 

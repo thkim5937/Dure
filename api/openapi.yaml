@@ -353,6 +353,7 @@ paths:
                   consents:
                   - type: ai_external_transfer
                     accepted: true
+                    version: '1'
                     recorded_at: '2026-12-25T09:00:00Z'
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -360,8 +361,9 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
       security:
       - bearerAuth: []
-      description: 'Type `ai_external_transfer` is the one the AI guard reads (app/api/deps.py); other
-        type names are not defined yet.'
+      description: 'Any signed-in user; the user id comes from the token only. Types: `ai_external_transfer` (the one the AI guard
+        reads, app/api/deps.py), `terms_of_service`, `privacy_policy`, `phone_collection`. Unknown types and unknown fields give 422.
+        The client must refresh its session afterwards: the guard reads the token claims.'
   /v1/recommendations:
     post:
       tags:
@@ -2383,10 +2385,20 @@ components:
             properties:
               type:
                 type: string
-                minLength: 1
-                description: Only `ai_external_transfer` is defined (read by the AI guard); do not invent other names.
+                enum:
+                - ai_external_transfer
+                - terms_of_service
+                - privacy_policy
+                - phone_collection
+                description: '`ai_external_transfer` is the one the AI guard reads.'
               accepted:
                 type: boolean
+              version:
+                type: string
+                minLength: 1
+                maxLength: 32
+                default: '1'
+                description: Version of the text the user accepted (assumption).
     ConsentsRecorded:
       type: object
       x-status: draft
@@ -2404,11 +2416,19 @@ components:
             properties:
               type:
                 type: string
+                enum:
+                - ai_external_transfer
+                - terms_of_service
+                - privacy_policy
+                - phone_collection
               accepted:
                 type: boolean
+              version:
+                type: string
               recorded_at:
                 type: string
                 format: date-time
+                description: Server time (UTC) of the first record of this type, version and accepted value; repeating it keeps this time.
     Recommendation:
       allOf:
       - $ref: '#/components/schemas/AIGeneratedMeta'
