@@ -95,9 +95,15 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
   const [ideasByRequest, setIdeasByRequest] = useState<Record<number, Ideas>>({});
   const [selectedIdeas, setSelectedIdeas] = useState<Record<number, SelectedIdea>>({});
   const [contentByRequest, setContentByRequest] = useState<Record<number, GeneratedContent>>({});
-  const setContent = useCallback((id: number, v: GeneratedContent) => setContentByRequest((m) => ({ ...m, [id]: v })), []);
+  const setContent = useCallback(
+    (id: number, v: GeneratedContent) => setContentByRequest((m) => ({ ...m, [id]: v })),
+    [],
+  );
   const setIdeas = useCallback((id: number, v: Ideas) => setIdeasByRequest((m) => ({ ...m, [id]: v })), []);
-  const setSelectedIdea = useCallback((id: number, v: SelectedIdea) => setSelectedIdeas((m) => ({ ...m, [id]: v })), []);
+  const setSelectedIdea = useCallback(
+    (id: number, v: SelectedIdea) => setSelectedIdeas((m) => ({ ...m, [id]: v })),
+    [],
+  );
   const setDraft = useCallback(
     (businessId: number, d: RequestDraft) => setDrafts((m) => ({ ...m, [businessId]: d })),
     [],
@@ -196,12 +202,12 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       return supabase.from('business_profiles').select('id,business_name').eq('id', ids[0]);
     };
     findMyBusiness().then(({ data, error }) => {
-        if (!alive) return;
-        setMyBusinessLoading(false);
-        if (error) setMyBusinessError('내 가게 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
-        else if (!data?.length) setMyBusinessError('이 계정에 등록된 가게가 없어요.');
-        else setMyBusiness({ id: data[0].id, name: data[0].business_name });
-      });
+      if (!alive) return;
+      setMyBusinessLoading(false);
+      if (error) setMyBusinessError('내 가게 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+      else if (!data?.length) setMyBusinessError('이 계정에 등록된 가게가 없어요.');
+      else setMyBusiness({ id: data[0].id, name: data[0].business_name });
+    });
     return () => {
       alive = false;
     };
