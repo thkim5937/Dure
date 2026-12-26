@@ -1,5 +1,6 @@
 """Offline verification of Supabase access tokens (ES256, public JWKS)."""
 
+import logging
 import uuid
 from typing import Any, Protocol
 
@@ -10,6 +11,8 @@ from app.domain.auth import AuthenticatedUser, TokenError
 ALLOWED_ALGORITHMS = ("ES256",)
 _REQUIRED_CLAIMS = ["exp", "iat", "sub", "iss", "aud"]
 _GENERIC_MESSAGE = "Invalid access token"
+
+logger = logging.getLogger(__name__)
 
 
 class SigningKeyProvider(Protocol):
@@ -31,8 +34,15 @@ class JwksKeyProvider:
     def get_signing_key(self, token: str) -> Any:
         try:
             return self._client.get_signing_key_from_jwt(token).key
-        except (jwt.PyJWTError, OSError, ValueError):
+        except (jwt.PyJWTError, OSError, ValueError) as exc:
             # PyJWT errors, plus fetch failures it does not wrap (e.g. connection reset, bad JSON).
+            # Class names only: messages and tracebacks can carry the token, kid or JWKS URL.
+            cause = exc.__cause__
+            logger.warning(
+                "JWKS key lookup failed: %s (cause: %s)",
+                type(exc).__name__,
+                type(cause).__name__ if cause else None,
+            )
             raise TokenError(_GENERIC_MESSAGE) from None
 
 
