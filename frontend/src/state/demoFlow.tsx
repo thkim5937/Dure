@@ -106,7 +106,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
   const [flowRestored, setFlowRestored] = useState(false);
 
   // 로그인하면 내 가게를 읽고, 로그아웃(또는 계정 변경)하면 전부 비워요.
-  // RLS가 모든 business_profiles SELECT를 허용하므로 owner_id로 꼭 걸러요.
+  // 내 가게 id는 my_business_ids() RPC로 가져와요.
   // 계정이 바뀌면 렌더 중에 바로 비워요 (effect 안에서 동기 setState를 하지 않으려고)
   const [prevUserId, setPrevUserId] = useState(userId);
   if (prevUserId !== userId) {
@@ -188,13 +188,14 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!userId) return;
     let alive = true;
-    supabase
-      .from('business_profiles')
-      .select('id,business_name')
-      .eq('owner_id', userId)
-      .order('id')
-      .limit(1)
-      .then(({ data, error }) => {
+    const findMyBusiness = async () => {
+      const mine = await supabase.rpc('my_business_ids');
+      if (mine.error) return { data: null, error: mine.error };
+      const ids = (mine.data ?? []) as number[];
+      if (!ids.length) return { data: [], error: null };
+      return supabase.from('business_profiles').select('id,business_name').eq('id', ids[0]);
+    };
+    findMyBusiness().then(({ data, error }) => {
         if (!alive) return;
         setMyBusinessLoading(false);
         if (error) setMyBusinessError('내 가게 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
