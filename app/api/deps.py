@@ -12,6 +12,7 @@ from app.core.errors import AppError, ErrorCode
 from app.domain.ai import AIProvider
 from app.domain.ai_gateway import AIGateway, DailyCallLimiter
 from app.domain.auth import AuthenticatedOwner, AuthenticationFailed, Authenticator
+from app.domain.business_registration import BusinessRegistrationRepository
 from app.domain.collab_request import CollabRequest
 from app.domain.collab_request_service import Clock, CollabRequestService, utc_now
 from app.domain.consents import ConsentRepository, consent_accepted
@@ -31,6 +32,7 @@ from app.infra.auth.not_configured import NotConfiguredAuthenticator
 from app.infra.auth.supabase_authenticator import SupabaseAuthenticator
 from app.infra.auth.supabase_jwt import JwksKeyProvider, SupabaseJwtVerifier
 from app.infra.fake_ai import FakeAIProvider
+from app.infra.memory.business_registration_repository import InMemoryBusinessRegistrationRepository
 from app.infra.memory.candidate_reader import InMemoryCandidateReader
 from app.infra.memory.collab_request_repository import InMemoryCollabRequestRepository
 from app.infra.memory.consent_repository import InMemoryConsentRepository
@@ -43,6 +45,9 @@ from app.infra.memory.recommendation_snapshot_repository import (
 )
 from app.infra.memory.recommendation_store import InMemoryRecommendationStore
 from app.infra.supabase.business_ownership import SupabaseBusinessOwnership
+from app.infra.supabase.business_registration_repository import (
+    SupabaseBusinessRegistrationRepository,
+)
 from app.infra.supabase.candidate_reader import SupabaseCandidateReader
 from app.infra.supabase.collab_request_repository import SupabaseCollabRequestRepository
 from app.infra.supabase.consent_repository import SupabaseConsentRepository
@@ -167,6 +172,17 @@ def get_consent_repository() -> ConsentRepository:
         base = settings.SUPABASE_URL.rstrip("/") + "/auth/v1"
         return _supabase_consents(base, settings.SUPABASE_SERVICE_ROLE_KEY.get_secret_value())
     return _memory_consents()
+
+
+@lru_cache
+def _memory_business_registrations() -> InMemoryBusinessRegistrationRepository:
+    return InMemoryBusinessRegistrationRepository()
+
+
+def get_business_registration_repository() -> BusinessRegistrationRepository:
+    if _supabase():
+        return SupabaseBusinessRegistrationRepository(get_supabase_client())
+    return _memory_business_registrations()
 
 
 @lru_cache

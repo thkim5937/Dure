@@ -77,7 +77,7 @@ class SupabaseRestClient:
             h["Prefer"] = "return=representation"
         return h
 
-    def _request(self, method: str, table: str, *, prefer: bool = False, **kwargs: Any) -> list[Any]:
+    def _request(self, method: str, table: str, *, prefer: bool = False, **kwargs: Any) -> Any:
         start = time.monotonic()
         try:
             response = self._client.request(method, f"/{table}", headers=self._headers(prefer), **kwargs)
@@ -98,6 +98,10 @@ class SupabaseRestClient:
     def update(self, table: str, params: dict[str, str], values: dict[str, Any]) -> list[Any]:
         """PATCH rows matching `params`. Zero matches -> [] (not an error): callers use it as a conditional update."""
         return self._request("PATCH", table, prefer=True, params=params, json=values)
+
+    def rpc(self, function: str, args: dict[str, Any]) -> Any:
+        """POST rpc/{function}; returns the decoded JSON, which may be a scalar."""
+        return self._request("POST", f"rpc/{function}", json=args)
 
 
 def _ms(start: float) -> float:

@@ -37,3 +37,18 @@ MOOD_TAGS = (
 def unknown_values(allowed: Collection[str], values: Iterable[str]) -> list[str]:
     """Sorted values that are not in allowed (duplicates reported once)."""
     return sorted(set(values) - set(allowed))
+
+BUSINESS_CATEGORIES = (
+    "bakery",
+    "bar",
+    "bookstore",
+    "cafe",
+    "fitness",
+    "flower",
+    "gallery",
+    "pottery",
+    "restaurant",
+    "vintage",
+    "activity",
+    "other",
+)
