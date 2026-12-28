@@ -27,6 +27,8 @@
     token = null;
     $("code").value = "";
     $("rows").textContent = "";
+    $("table").hidden = true;
+    $("empty").hidden = true;
     $("step-code").hidden = true;
     show(false);
     say(text, true);
@@ -115,6 +117,7 @@
   function load() {
     return apiCall("", "GET").then(function (r) {
       if (r.status === 401) { toLogin("로그인이 만료되었습니다. 다시 로그인하세요."); throw Object.assign(new Error("401"), { expected: true }); }
+      if (r.status === 403) { toLogin(errorText(403)); throw Object.assign(new Error("403"), { expected: true }); }
       if (!r.ok) fail(errorText(r.status));
       return r.json();
     }).then(function (j) {
@@ -176,6 +179,7 @@
       return apiCall("/" + encodeURIComponent(it.business_id) + "/" + action, "POST",
         reason === null ? null : { reason: reason }).then(function (r) {
         if (r.status === 401) { toLogin("로그인이 만료되었습니다. 다시 로그인하세요."); throw Object.assign(new Error("401"), { expected: true }); }
+        if (r.status === 403) { toLogin(errorText(403)); throw Object.assign(new Error("403"), { expected: true }); }
         if (r.ok) return load().then(function () { say(label + "했습니다.", false); });
         if (r.status === 409) return load().then(function () { fail(errorText(409)); });
         fail(errorText(r.status));
