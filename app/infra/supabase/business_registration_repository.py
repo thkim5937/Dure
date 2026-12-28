@@ -1,9 +1,16 @@
-"""E-03 over PostgREST rpc: rate limit (nook_consume_verification_attempt) and atomic save (nook_register_business)."""
+"""E-03/E-04 over PostgREST rpc: rate limit (nook_consume_verification_attempt), atomic save (nook_register_business), atomic re-apply (nook_reapply_business)."""
+
+from datetime import date
 
 from app.core.errors import AppError, ErrorCode
-from app.domain.business_registration import DuplicateBusinessNumber, NewBusinessApplication
+from app.domain.business_registration import (
+    DuplicateBusinessNumber,
+    NewBusinessApplication,
+    ReapplyResult,
+)
 from app.infra.supabase_rest import SupabaseRestClient, UniqueViolation
 
+_REAPPLY_RESULTS = {"ok", "not_found", "forbidden", "invalid_state"}
 _NUMBER_CONSTRAINTS = {"business_profiles_business_number_key", "nook_business_number_unique"}
 
 
@@ -39,3 +46,31 @@ class SupabaseBusinessRegistrationRepository:
         if isinstance(result, bool) or not isinstance(result, int) or result < 1:
             raise _internal()
         return result
+
+    def reapply(
+        self,
+        business_id: int,
+        owner_id: str,
+        business_number: str,
+        representative_name: str,
+        opening_date: date | None,
+    ) -> ReapplyResult:
+        try:
+            result = self._client.rpc(
+                "nook_reapply_business",
+                {
+                    "p_business_id": business_id,
+                    "p_owner_id": owner_id,
+                    "p_business_number": business_number,
+                    "p_representative_name": representative_name,
+                    "p_opening_date": opening_date.isoformat() if opening_date else None,
+                },
+            )
+        except UniqueViolation as exc:
+            if exc.constraint in _NUMBER_CONSTRAINTS:
+                raise DuplicateBusinessNumber from None
+            raise _internal() from None
+        outcome = result.get("result") if isinstance(result, dict) else None
+        if outcome not in _REAPPLY_RESULTS:
+            raise _internal()
+        return outcome

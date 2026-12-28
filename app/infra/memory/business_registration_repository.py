@@ -1,7 +1,11 @@
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from app.domain.business_registration import DuplicateBusinessNumber, NewBusinessApplication
+from app.domain.business_registration import (
+    DuplicateBusinessNumber,
+    NewBusinessApplication,
+    ReapplyResult,
+)
 from app.domain.collab_request_service import utc_now
 from app.domain.repositories import BusinessAccess
 
@@ -16,7 +20,7 @@ class InMemoryBusinessRegistrationRepository:
     def __init__(self, clock: Callable[[], datetime] = utc_now) -> None:
         self._clock = clock
         self._windows: dict[str, tuple[datetime, int]] = {}  # user -> (window start, attempts used)
-        self._numbers: set[str] = set()
+        self._numbers: dict[str, int] = {}  # business number -> business id
         self._businesses: dict[int, BusinessAccess] = {}
         self._next_id = FIRST_ID
 
@@ -34,10 +38,32 @@ class InMemoryBusinessRegistrationRepository:
     def register(self, owner_id: str, application: NewBusinessApplication) -> int:
         if application.business_number in self._numbers:
             raise DuplicateBusinessNumber from None
-        self._numbers.add(application.business_number)
         business_id, self._next_id = self._next_id, self._next_id + 1
+        self._numbers[application.business_number] = business_id
         self._businesses[business_id] = BusinessAccess(owner_id, "pending")
         return business_id
+
+    def reapply(
+        self,
+        business_id: int,
+        owner_id: str,
+        business_number: str,
+        representative_name: str,
+        opening_date: date | None,
+    ) -> ReapplyResult:
+        access = self._businesses.get(business_id)
+        if access is None:
+            return "not_found"
+        if access.owner_id != owner_id:
+            return "forbidden"
+        if access.verification_status != "rejected":
+            return "invalid_state"
+        if self._numbers.get(business_number, business_id) != business_id:
+            raise DuplicateBusinessNumber from None
+        self._numbers = {n: i for n, i in self._numbers.items() if i != business_id}
+        self._numbers[business_number] = business_id
+        self._businesses[business_id] = BusinessAccess(owner_id, "pending")
+        return "ok"
 
     def get_business_access(self, business_id: int) -> BusinessAccess | None:
         return self._businesses.get(business_id)
