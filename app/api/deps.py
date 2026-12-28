@@ -9,6 +9,7 @@ from pydantic import SecretStr
 
 from app.core.config import settings
 from app.core.errors import AppError, ErrorCode
+from app.domain.admin_verification import AdminVerificationRepository
 from app.domain.ai import AIProvider
 from app.domain.ai_gateway import AIGateway, DailyCallLimiter
 from app.domain.auth import AuthenticatedOwner, AuthenticationFailed, Authenticator
@@ -32,6 +33,7 @@ from app.infra.auth.not_configured import NotConfiguredAuthenticator
 from app.infra.auth.supabase_authenticator import SupabaseAuthenticator
 from app.infra.auth.supabase_jwt import JwksKeyProvider, SupabaseJwtVerifier
 from app.infra.fake_ai import FakeAIProvider
+from app.infra.memory.admin_verification_repository import InMemoryAdminVerificationRepository
 from app.infra.memory.business_registration_repository import InMemoryBusinessRegistrationRepository
 from app.infra.memory.candidate_reader import InMemoryCandidateReader
 from app.infra.memory.collab_request_repository import InMemoryCollabRequestRepository
@@ -44,6 +46,7 @@ from app.infra.memory.recommendation_snapshot_repository import (
     InMemoryRecommendationSnapshotRepository,
 )
 from app.infra.memory.recommendation_store import InMemoryRecommendationStore
+from app.infra.supabase.admin_verification_repository import SupabaseAdminVerificationRepository
 from app.infra.supabase.business_ownership import SupabaseBusinessOwnership
 from app.infra.supabase.business_registration_repository import (
     SupabaseBusinessRegistrationRepository,
@@ -183,6 +186,26 @@ def get_business_registration_repository() -> BusinessRegistrationRepository:
     if _supabase():
         return SupabaseBusinessRegistrationRepository(get_supabase_client())
     return _memory_business_registrations()
+
+
+@lru_cache
+def _memory_admin_verifications() -> InMemoryAdminVerificationRepository:
+    return InMemoryAdminVerificationRepository()  # no staff: every admin route is 403 until seeded
+
+
+def get_admin_verification_repository() -> AdminVerificationRepository:
+    if _supabase():
+        return SupabaseAdminVerificationRepository(get_supabase_client())
+    return _memory_admin_verifications()
+
+
+def require_staff(
+    user: Annotated[AuthenticatedOwner, Depends(current_user)],
+    repo: Annotated[AdminVerificationRepository, Depends(get_admin_verification_repository)],
+) -> AuthenticatedOwner:
+    if not repo.is_staff(user.owner_id):
+        raise AppError(ErrorCode.AUTH_FORBIDDEN, "Staff only.")
+    return user
 
 
 @lru_cache
