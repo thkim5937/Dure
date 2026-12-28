@@ -1,13 +1,14 @@
 // 백엔드(FastAPI) 공통 클라이언트. 성공하면 {"data": ...}에서 data만 돌려주고, 실패하면 ApiError를 던져요.
 // 토큰은 supabase 세션에서 가져오고, 로그에는 절대 남기지 않아요.
 import { supabase } from '@/lib/supabase';
+import { askRetry, markServerOk, rearmSessionExpiry, sessionExpired, trackRequest } from '@/lib/serverStatus';
 
 // Expo는 process.env.EXPO_PUBLIC_* 를 정적으로 치환하므로 직접 읽어요.
 const rawBase = process.env.EXPO_PUBLIC_API_BASE_URL;
 if (!rawBase) throw new Error('EXPO_PUBLIC_API_BASE_URL 환경변수가 없어요 (.env.example 참고)');
 const BASE_URL = rawBase.replace(/\/+$/, '');
 
-const DEFAULT_TIMEOUT_MS = 30_000; // Render 무료 플랜 콜드스타트(약 23초) + AI 최대 15초 대비
+const DEFAULT_TIMEOUT_MS = 75_000; // Render 무료 플랜 콜드스타트(약 1분) 대비
 
 export class ApiError extends Error {
   constructor(
@@ -35,7 +36,54 @@ export type RequestOptions = {
   auth?: boolean;
 };
 
-export async function apiRequest<T>(method: 'GET' | 'POST', path: string, opts: RequestOptions = {}): Promise<T> {
+// 세션 만료 감지: 로그아웃을 직접 누른 경우와 구분하려고 signOut 호출 중에만 userSignOut을 켜요.
+// 사용자가 한 로그아웃이 아닌데 SIGNED_OUT이 오면(리프레시 토큰 거절 등) 세션을 잃은 거예요.
+let userSignOut = false;
+let hadSession = false;
+const rawSignOut = supabase.auth.signOut.bind(supabase.auth);
+supabase.auth.signOut = async (...args: Parameters<typeof rawSignOut>) => {
+  userSignOut = true;
+  try {
+    return await rawSignOut(...args);
+  } finally {
+    userSignOut = false;
+  }
+};
+supabase.auth.onAuthStateChange((event, session) => {
+  if (session) {
+    hadSession = true;
+    if (event === 'SIGNED_IN') rearmSessionExpiry();
+  } else if (event === 'SIGNED_OUT') {
+    const lost = hadSession && !userSignOut;
+    hadSession = false;
+    if (lost) sessionExpired();
+  }
+});
+
+/** GET은 시간 초과/네트워크 오류면 배너의 "다시 시도"를 기다려요. POST는 다시 보내지 않아요. */
+export function apiRequest<T>(method: 'GET' | 'POST', path: string, opts: RequestOptions = {}): Promise<T> {
+  return method === 'GET' ? getWithRetry<T>(path, opts) : attempt<T>(method, path, opts);
+}
+
+async function getWithRetry<T>(path: string, opts: RequestOptions): Promise<T> {
+  try {
+    return await attempt<T>('GET', path, opts);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 0) return askRetry(() => getWithRetry<T>(path, opts), e);
+    throw e;
+  }
+}
+
+async function attempt<T>(method: 'GET' | 'POST', path: string, opts: RequestOptions): Promise<T> {
+  const done = trackRequest();
+  try {
+    return await send<T>(method, path, opts);
+  } finally {
+    done();
+  }
+}
+
+async function send<T>(method: 'GET' | 'POST', path: string, opts: RequestOptions): Promise<T> {
   const qs = opts.query
     ? '?' + Object.entries(opts.query).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join('&')
     : '';
@@ -73,6 +121,7 @@ export async function apiRequest<T>(method: 'GET' | 'POST', path: string, opts: 
   }
 
   if (!res.ok) {
+    if (res.status === 401 && opts.auth !== false && hadSession) sessionExpired();
     const err = json?.error;
     if (err && typeof err.code === 'string') {
       throw new ApiError(res.status, err.code, String(err.message ?? ''), Array.isArray(err.details) ? err.details : [], requestId);
@@ -80,6 +129,7 @@ export async function apiRequest<T>(method: 'GET' | 'POST', path: string, opts: 
     throw new ApiError(res.status, 'HTTP_ERROR', `HTTP ${res.status}`, [], requestId);
   }
   if (json === undefined) throw new ApiError(res.status, 'HTTP_ERROR', '응답을 읽을 수 없어요', [], requestId);
+  markServerOk();
   return (opts.raw ? json : json.data) as T;
 }
 
