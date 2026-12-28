@@ -1,14 +1,16 @@
 // 02 사업자 인증 (25 사업자 인증 정보 > 다시 인증하기에서도 같은 화면을 써요)
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/state/AppContext';
 import { Button, CtaBar, FormField, Progress, Screen, Txt } from '@/components/ui';
 import { C } from '@/lib/colors';
+import { useLogout } from '@/lib/onboarding';
 
 export default function BizVerify() {
   const { state, update, toast } = useApp();
   const reverify = state.reverify;
+  const logout = useLogout();
 
   const verify = () => {
     if (!state.form.biz.trim()) return toast('사업자 등록번호를 먼저 입력해주세요');
@@ -31,6 +33,15 @@ export default function BizVerify() {
     <Screen
       title="사업자 인증"
       gap={12}
+      // 가입 중에는 동의·이름 단계로 돌아갈 수 없어요. 나갈 때는 로그아웃만 해요
+      back={reverify}
+      right={
+        reverify ? undefined : (
+          <Pressable onPress={() => logout('로그아웃했어요')} accessibilityRole="button" hitSlop={8}>
+            <Txt v="xs" tone="sub">로그아웃</Txt>
+          </Pressable>
+        )
+      }
       footer={<CtaBar primary={{ label: '인증 요청하기', disabled: !state.verified, onPress: next }} />}
     >
       {!reverify && <Progress step={1} />}

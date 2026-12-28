@@ -69,6 +69,9 @@ export type GeneratedContent = AiMeta & {
   hashtags: string[];
 };
 
+export type ConsentType = 'ai_external_transfer' | 'terms_of_service' | 'privacy_policy' | 'phone_collection';
+export type ConsentItem = { type: ConsentType; accepted: boolean; version: string };
+
 // GET /health — {"data": ...} 포장이 없고 인증도 필요 없어요.
 export const getHealth = () =>
   apiRequest<{ status: string }>('GET', '/health', { raw: true, auth: false });
@@ -108,3 +111,7 @@ export const selectIdea = (requestId: number, ideaId: number) =>
 // post_v1_collab_requests_id_contents (E-22) POST /v1/collab-requests/{id}/contents
 export const createContent = (requestId: number, format: ContentFormat = 'post') =>
   apiRequest<GeneratedContent>('POST', `/v1/collab-requests/${requestId}/contents`, { body: { format } });
+
+// post_v1_me_consents (E-23) POST /v1/me/consents — 호출한 뒤에는 supabase.auth.refreshSession()으로 토큰을 갱신해야 해요
+export const recordConsents = (consents: ConsentItem[]) =>
+  apiRequest<{ consents: (ConsentItem & { recorded_at: string })[] }>('POST', '/v1/me/consents', { body: { consents } });
