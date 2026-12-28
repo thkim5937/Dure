@@ -30,7 +30,7 @@ export default function ProfileSetup() {
         )
       }
     >
-      {!editing && <Progress step={2} />}
+      {!editing && <Progress step={3} total={4} />}
       <FormField name="storeName" label="가게 이름" placeholder="예: 성수 봄빵 베이커리" />
 
       <View className="gap-2">

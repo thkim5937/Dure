@@ -76,6 +76,22 @@ export type ConsentItem = { type: ConsentType; accepted: boolean; version: strin
 export const getHealth = () =>
   apiRequest<{ status: string }>('GET', '/health', { raw: true, auth: false });
 
+export type BusinessApplication = {
+  business_number: string; // 숫자 10자리
+  representative_name: string;
+  business_name: string;
+  opening_date?: string; // YYYY-MM-DD
+};
+export type VerificationStatus = 'pending' | 'verified' | 'rejected';
+
+// post_v1_businesses (E-03) POST /v1/businesses
+export const createBusiness = (body: BusinessApplication) =>
+  apiRequest<{ business_id: number; verification_status: VerificationStatus }>('POST', '/v1/businesses', { body });
+
+// post_v1_businesses_business_id_verification (E-04) POST /v1/businesses/{id}/verification — 반려된 뒤 다시 신청
+export const reapplyVerification = (businessId: number, body: Omit<BusinessApplication, 'business_name'>) =>
+  apiRequest<{ verification_status: VerificationStatus }>('POST', `/v1/businesses/${businessId}/verification`, { body });
+
 // post_v1_recommendations (E-10) POST /v1/recommendations?business_id=
 export const createRecommendations = (businessId: number) =>
   apiRequest<RecommendationSnapshot>('POST', '/v1/recommendations', { query: { business_id: businessId } });

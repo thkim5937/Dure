@@ -62,7 +62,7 @@ export default function Name() {
         />
       }
     >
-      <Progress step={1} />
+      <Progress step={1} total={4} />
       <Txt v="h24">이름을 알려주세요</Txt>
       <Txt tone="sub">이름은 한 번만 설정할 수 있어요.</Txt>
       <TextInput

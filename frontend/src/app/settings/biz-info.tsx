@@ -1,11 +1,10 @@
 // 25 사업자 인증 정보
 import { View } from 'react-native';
-import { router } from 'expo-router';
 import { useApp } from '@/state/AppContext';
 import { Card, Chip, CtaBar, InfoRow, Screen, Txt } from '@/components/ui';
 
 export default function BizInfo() {
-  const { state, update } = useApp();
+  const { state, toast } = useApp();
   const { biz, owner, openDate } = state.form;
   const digits = biz.replace(/\D/g, '');
   const masked = digits ? `${digits.slice(0, 3)} ${digits.slice(3, 5)} *****` : '123 45 *****';
@@ -18,10 +17,7 @@ export default function BizInfo() {
           primary={{
             label: '다시 인증하기',
             variant: 'dark',
-            onPress: () => {
-              update({ reverify: true, verified: false });
-              router.push('/biz-verify');
-            },
+            onPress: () => toast('(구현 예정)'),
           }}
         />
       }

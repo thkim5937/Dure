@@ -14,7 +14,7 @@ export default function ProfileSetup2() {
       title="가게 프로필 설정"
       footer={<CtaBar primary={{ label: '프로필 완료하고 시작하기', onPress: () => resetTo('/home') }} />}
     >
-      <Progress step={3} />
+      <Progress step={4} total={4} />
       <View className="gap-2">
         <Txt v="bold">가게 분위기</Txt>
         <ChipGroup options={MOODS} value={state.moods} onChange={(m) => toggle('moods', m)} />

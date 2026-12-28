@@ -140,6 +140,7 @@ const MESSAGES: Record<string, string> = {
   BUSINESS_NOT_VERIFIED: '사업자 인증을 먼저 완료해 주세요.',
   CONSENT_REQUIRED: 'AI 기능 이용 동의가 필요해요.',
   NOT_FOUND: '대상을 찾을 수 없어요.',
+  BUSINESS_NUMBER_DUPLICATE: '이미 등록된 사업자 등록번호예요.',
   REQUEST_INVALID_STATE: '지금 상태에서는 할 수 없는 작업이에요. (이미 보냈거나 처리된 요청일 수 있어요)',
   REQUEST_VALIDATION_FAILED: '입력한 내용을 다시 확인해 주세요.',
   RATE_LIMITED: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.',

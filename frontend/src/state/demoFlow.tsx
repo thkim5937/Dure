@@ -37,6 +37,7 @@ type DemoFlowValue = {
   myBusiness: MyBusiness | null;
   myBusinessLoading: boolean;
   myBusinessError: string | null;
+  reloadMyBusiness: () => Promise<void>; // 심사 결과(승인)를 앱 재시작 없이 다시 읽어요
   recommendations: RecommendationSnapshot | null; // E-11/E-10 응답 data 그대로 (match_id는 이후 E-13에 써요)
   recommendationsLoading: boolean;
   recommendationsError: ApiError | null;
@@ -76,6 +77,21 @@ type SavedFlow = {
   selectedIdeas: Record<number, SelectedIdea>;
   contentByRequest?: Record<number, GeneratedContent>; // 이전 저장본에는 없어요
 };
+
+// 인증이 끝난(verified) 가게만 내 가게로 써요. 'none'은 가게가 없고, 'unverified'는 심사 중이거나 반려예요.
+async function findMyBusiness() {
+  const mine = await supabase.rpc('my_business_ids');
+  if (mine.error) return { data: null, none: 'none' as const, error: mine.error };
+  const ids = (mine.data ?? []) as number[];
+  if (!ids.length) return { data: [], none: 'none' as const, error: null };
+  const rows = await supabase
+    .from('business_profiles')
+    .select('id,business_name,verification_status')
+    .in('id', ids)
+    .eq('verification_status', 'verified')
+    .order('id', { ascending: true });
+  return { data: rows.data, none: 'unverified' as const, error: rows.error };
+}
 
 const DemoFlowContext = createContext<DemoFlowValue | null>(null);
 
@@ -191,27 +207,31 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
     void AsyncStorage.setItem(flowKey(userId), JSON.stringify(data)).catch(() => {});
   }, [userId, flowRestored, requestTarget, currentRequest, drafts, ideasByRequest, selectedIdeas, contentByRequest]);
 
+  const applyMine = useCallback((r: Awaited<ReturnType<typeof findMyBusiness>>) => {
+    setMyBusinessLoading(false);
+    if (r.error) setMyBusinessError('내 가게 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+    else if (!r.data?.length)
+      setMyBusinessError(r.none === 'unverified' ? '사업자 인증이 끝나면 이용할 수 있어요.' : '이 계정에 등록된 가게가 없어요.');
+    else {
+      setMyBusinessError(null);
+      setMyBusiness({ id: r.data[0].id, name: r.data[0].business_name });
+    }
+  }, []);
   useEffect(() => {
     if (!userId) return;
     let alive = true;
-    const findMyBusiness = async () => {
-      const mine = await supabase.rpc('my_business_ids');
-      if (mine.error) return { data: null, error: mine.error };
-      const ids = (mine.data ?? []) as number[];
-      if (!ids.length) return { data: [], error: null };
-      return supabase.from('business_profiles').select('id,business_name').eq('id', ids[0]);
-    };
-    findMyBusiness().then(({ data, error }) => {
-      if (!alive) return;
-      setMyBusinessLoading(false);
-      if (error) setMyBusinessError('내 가게 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
-      else if (!data?.length) setMyBusinessError('이 계정에 등록된 가게가 없어요.');
-      else setMyBusiness({ id: data[0].id, name: data[0].business_name });
+    void findMyBusiness().then((r) => {
+      if (alive) applyMine(r);
     });
     return () => {
       alive = false;
     };
-  }, [userId]);
+  }, [userId, applyMine]);
+  const reloadMyBusiness = useCallback(async () => {
+    setMyBusinessLoading(true);
+    setMyBusinessError(null);
+    applyMine(await findMyBusiness());
+  }, [applyMine]);
 
   const bizId = myBusiness?.id;
   const loadRecommendations = useCallback(async () => {
@@ -275,6 +295,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       myBusiness,
       myBusinessLoading,
       myBusinessError,
+      reloadMyBusiness,
       recommendations,
       recommendationsLoading,
       recommendationsError,
@@ -302,6 +323,7 @@ export function DemoFlowProvider({ children }: { children: ReactNode }) {
       myBusiness,
       myBusinessLoading,
       myBusinessError,
+      reloadMyBusiness,
       recommendations,
       recommendationsLoading,
       recommendationsError,
