@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOOK 관리자</title>
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<h1>NOOK 관리자</h1>
+<p id="msg" role="status"></p>
+
+<section id="login">
+  <h2>로그인</h2>
+  <div id="step-phone">
+    <label>전화번호 (숫자만, 예: 821012345678)
+      <input id="phone" type="tel" inputmode="numeric" autocomplete="off">
+    </label>
+    <button id="send-code" type="button">인증번호 요청</button>
+  </div>
+  <div id="step-code" hidden>
+    <label>인증번호
+      <input id="code" type="text" inputmode="numeric" autocomplete="off">
+    </label>
+    <button id="verify" type="button">로그인</button>
+  </div>
+</section>
+
+<section id="main" hidden>
+  <div class="bar">
+    <h2>승인 대기 목록</h2>
+    <button id="refresh" type="button">새로고침</button>
+    <button id="logout" type="button">로그아웃</button>
+  </div>
+  <p id="empty" hidden>승인 대기 중인 신청이 없습니다.</p>
+  <table id="table" hidden>
+    <thead>
+      <tr><th>ID</th><th>상호명</th><th>사업자번호</th><th>대표자</th><th>신청 시각</th><th>시도</th><th>처리</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</section>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

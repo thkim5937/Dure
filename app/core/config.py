@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     LLM_DAILY_CALL_LIMIT: int = 20  # TRD 8.1: demo daily AI limit is 20
     SUPABASE_URL: str | None = None
     SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
+    SUPABASE_PUBLISHABLE_KEY: str | None = None  # public "sb_publishable_..." key, served to /admin
     LLM_WORKSPACE_ID: str | None = None  # optional; sent only when the key is not workspace-scoped
     AI_MODEL: str = "claude-haiku-5-5"
     REPO_BACKEND: Literal["memory", "supabase"] = "memory"
