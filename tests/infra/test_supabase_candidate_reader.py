@@ -1,7 +1,7 @@
 import httpx
 from pydantic import SecretStr
 
-from app.domain.recommendation_v12 import recommend
+from app.domain.recommendation_v12 import recommend, score
 from app.infra.supabase.candidate_reader import PROFILE_COLUMNS, SupabaseCandidateReader
 
 
@@ -9,6 +9,7 @@ def prof(id, status="verified", **kw):
     row = {
         "id": id, "category": "cafe", "target_customers": ["student"], "mood_tags": ["calm"],
         "hot_times": ["mon_morning"], "district": "Mapo", "verification_status": status,
+        "wanted_collaboration_types": [],
     }
     return row | kw
 
@@ -85,7 +86,8 @@ def test_load_profile_ignores_status_and_columns_are_minimal():
     r, calls = reader([prof(1, "pending")])
     assert r.load_profile(1).id == 1
     cols = set(PROFILE_COLUMNS.split(","))
-    assert cols == {"id", "category", "target_customers", "mood_tags", "hot_times", "district"}
+    assert cols == {"id", "category", "target_customers", "mood_tags", "hot_times", "district",
+                    "wanted_collaboration_types"}
     assert not {"business_number", "address", "owner_id"} & cols
     assert calls[0][1]["select"] == PROFILE_COLUMNS
     assert "verification_status" not in calls[0][1]
@@ -98,3 +100,31 @@ def test_end_to_end_in_progress_pair_excluded():
     cands, hist = r.load_candidates(1)
     res = recommend(r.load_profile(1), cands, hist)
     assert [i.business_id for i in res.items] == [2]
+
+
+def test_wanted_collaboration_types_reach_profiles_and_dedupe():
+    rows = [prof(1, wanted_collaboration_types=["pop_up", "pop_up", "joint_event"]),
+            prof(2, wanted_collaboration_types=["joint_product"])]
+    r, _ = reader(rows)
+    assert r.load_profile(1).collab_types == frozenset({"pop_up", "joint_event"})
+    cands, _ = r.load_candidates(1)
+    assert cands[0].collab_types == frozenset({"joint_product"})
+
+
+def test_null_and_empty_wanted_collaboration_types_are_empty():
+    r, _ = reader([prof(1, wanted_collaboration_types=None), prof(2, wanted_collaboration_types=[])])
+    assert r.load_profile(1).collab_types == frozenset()
+    cands, _ = r.load_candidates(1)
+    assert cands[0].collab_types == frozenset()
+
+
+def test_s_collab_from_loaded_profiles():
+    rows = [prof(1, wanted_collaboration_types=["joint_product", "pop_up"]),
+            prof(2, wanted_collaboration_types=["pop_up", "joint_event"]),
+            prof(3, wanted_collaboration_types=[])]
+    r, _ = reader(rows)
+    a = r.load_profile(1)
+    cands, _ = r.load_candidates(1)
+    by = {c.id: c for c in cands}
+    assert score(a, by[2]).s_collab == 1 / 3
+    assert score(a, by[3]).s_collab == 0.5

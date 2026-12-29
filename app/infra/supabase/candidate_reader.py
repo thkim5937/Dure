@@ -3,9 +3,9 @@
 At most one query per table per call. Only the columns below are selected (no business_number,
 address or owner_id). Verification filtering lives here, not in the domain (PRD 14.A.2).
 
-DB gaps (decided, see M3-03): no desired-collaboration-type column -> collab_types is empty
-(s_collab = 0.5); no photo mood scores -> photo_mood is None. Photos are still queried so
-has_photo can be wired into photo_mood later.
+Collaboration types come from business_profiles.wanted_collaboration_types (DB-22); empty or
+null -> empty set (s_collab = 0.5). DB gap (decided, see M3-03): no photo mood scores ->
+photo_mood is None. Photos are still queried so has_photo can be wired into photo_mood later.
 """
 
 from collections import defaultdict
@@ -16,7 +16,7 @@ from app.domain.recommendation_v12 import PairHistory, ShopProfile
 from app.domain.repositories import BusinessCard
 from app.infra.supabase_rest import SupabaseRestClient
 
-PROFILE_COLUMNS = "id,category,target_customers,mood_tags,hot_times,district"
+PROFILE_COLUMNS = "id,category,target_customers,mood_tags,hot_times,district,wanted_collaboration_types"
 
 
 def _ids(values: list[int]) -> str:
@@ -34,7 +34,7 @@ def _profile(row: dict[str, Any], open_post: bool = False) -> ShopProfile:
         photo_mood=None,
         hot_times=frozenset(row["hot_times"] or ()),
         district=row["district"] or "",  # "" = missing: the domain reports it as incomplete
-        collab_types=frozenset(),
+        collab_types=frozenset(row.get("wanted_collaboration_types") or ()),
         open_post=open_post,
     )
 
