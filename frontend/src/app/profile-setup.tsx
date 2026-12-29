@@ -1,5 +1,6 @@
 // 03 프로필 설정 1 (21 내 가게 > 프로필 수정에서도 같은 화면을 써요)
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '@/state/AppContext';
 import { AddChip, Button, Chip, ChipGroup, CtaBar, Field, FormField, Progress, Screen, TimeSelect, Txt } from '@/components/ui';
@@ -11,7 +12,9 @@ import {
   MAX,
   categoryLabel,
   codeOf,
+  isDistrict,
   labelsOf,
+  searchDistricts,
   selectedLabels,
   toggleMax,
   useProfileLoad,
@@ -22,6 +25,7 @@ export default function ProfileSetup() {
   const { state, update, toast } = useApp();
   const { profile, profileLoad } = state;
   const retry = useProfileLoad();
+  const [q, setQ] = useState<string | null>(null); // 동네 입력 중인 글자 (null이면 저장된 값을 보여줘요)
   const set = (patch: Partial<ProfileDraft>) => update((s) => ({ profile: { ...s.profile, ...patch } }));
 
   const pickCategory = (category: string, customCategory = '') => {
@@ -40,7 +44,7 @@ export default function ProfileSetup() {
     if (!state.form.storeName.trim()) m.push('가게 이름');
     if (!profile.category) m.push('업종');
     if (!profile.customers.length) m.push('주요 고객층');
-    if (!profile.district.trim()) m.push('동네');
+    if (!isDistrict(profile.district)) m.push('동네');
     if (m.length) return toast(`${m.join(', ')}을(를) 입력해 주세요`);
     router.push('/profile-setup-2');
   };
@@ -60,6 +64,9 @@ export default function ProfileSetup() {
     );
   }
 
+  const text = q ?? profile.district;
+  const picked = isDistrict(profile.district);
+  const matches = q !== null && !picked ? searchDistricts(text) : [];
   const custom = profile.category === 'other' ? profile.customCategory : '';
   return (
     <Screen title="가게 프로필 설정" footer={<CtaBar primary={{ label: '다음', onPress: next }} />}>
@@ -92,12 +99,33 @@ export default function ProfileSetup() {
         />
       </View>
 
-      <Field
-        label="동네"
-        placeholder="예: 성수동"
-        value={profile.district}
-        onChangeText={(v) => set({ district: v.slice(0, MAX.text) })}
-      />
+      <View className="gap-2">
+        <Field
+          label="동네"
+          placeholder="예: 성수동"
+          value={text}
+          onChangeText={(v) => {
+            setQ(v.slice(0, MAX.text));
+            set({ district: '' });
+          }}
+        />
+        {matches.map((d) => (
+          <Pressable
+            key={d}
+            accessibilityRole="button"
+            onPress={() => {
+              setQ(d);
+              set({ district: d });
+            }}
+            className="py-2"
+          >
+            <Txt>{d}</Txt>
+          </Pressable>
+        ))}
+        {q !== null && !picked && text.trim() !== '' && matches.length === 0 && (
+          <Txt tone="sub">검색 결과가 없어요 (서울의 동 이름만 고를 수 있어요)</Txt>
+        )}
+      </View>
 
       <View className="gap-2">
         <Txt v="bold">영업 시간대</Txt>

@@ -1,6 +1,7 @@
 // 21 내 가게
+import { useCallback } from 'react';
 import { Pressable, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/state/AppContext';
 import { MY_HISTORY, POSTS, STORES, type StoreId } from '@/data';
@@ -10,7 +11,13 @@ import { useProfileLoad } from '@/lib/profile';
 
 export default function MyStore() {
   const { state, update } = useApp();
-  useProfileLoad();
+  const reload = useProfileLoad(false);
+  // 탭에 올 때마다 다시 읽어서, 저장 안 한 수정이 화면에 남지 않게 해요
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload]),
+  );
 
   const savedItems = state.saved.map((k) => {
     const [type, id] = k.split(':');

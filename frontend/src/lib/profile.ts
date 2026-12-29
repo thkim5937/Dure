@@ -3,6 +3,7 @@ import { useCallback, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/state/AppContext';
 import { useDemoFlow } from '@/state/demoFlow';
+import { SEOUL_DISTRICTS } from '@/lib/districts';
 
 export type Opt = { code: string; label: string };
 
@@ -121,6 +122,16 @@ export function toggleMax(list: string[], code: string, max?: number): string[] 
   return [...list, code];
 }
 
+export const isDistrict = (d: string) => SEOUL_DISTRICTS.includes(d);
+
+/** 공백을 무시하고 찾아요. 검색어로 시작하는 이름이 먼저, 최대 8개 */
+export function searchDistricts(q: string): string[] {
+  const k = q.replace(/\s/g, '');
+  if (!k) return [];
+  const hits = SEOUL_DISTRICTS.filter((d) => d.includes(k));
+  return [...hits.filter((d) => d.startsWith(k)), ...hits.filter((d) => !d.startsWith(k))].slice(0, 8);
+}
+
 /** '9:30' <-> '09:30:00' */
 const toDbTime = (t: string) => (t ? `${t.padStart(5, '0')}:00` : null);
 const fromDbTime = (t: string | null) => (t ? t.slice(0, 5).replace(/^0(?=\d:)/, '') : '');
@@ -130,7 +141,7 @@ export function missingFields(p: ProfileDraft, storeName: string): string[] {
   if (!storeName.trim()) m.push('가게 이름');
   if (!p.category) m.push('업종');
   if (!p.customers.length) m.push('주요 고객층');
-  if (!p.district.trim()) m.push('동네');
+  if (!isDistrict(p.district)) m.push('동네');
   if (!p.moods.length) m.push('가게 분위기');
   if (!p.hotTimes.length) m.push('붐비는 시간대');
   return m;
