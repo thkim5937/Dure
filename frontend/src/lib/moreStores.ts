@@ -6,6 +6,9 @@ import { getMatchReasons, type RecommendationItem } from '@/lib/endpoints';
 /** 추천 목록 밖의 가게는 match_id가 없어요 (요청은 source 'profile'로 보내요). */
 export type StoreItem = Omit<RecommendationItem, 'rank' | 'match_id' | 'has_open_post'> & { match_id: number | null };
 
+/** 예시 가게(시드) 규칙. 서버의 app/domain/example_shop.py 와 같은 101~110 이에요. */
+const isExampleShop = (id: number) => id >= 101 && id <= 110;
+
 // 구체적인 이유가 많은 가게를 먼저, '전반적으로'만 있는 가게는 마지막에 (서버는 점수를 주지 않아요)
 const weight = (codes: string[]) => codes.filter((c) => c !== 'general_fit').length;
 
@@ -59,6 +62,7 @@ export async function loadMoreStores(businessId: number, shownIds: number[]): Pr
             reason_codes,
             past_collaboration: false,
             match_id: null,
+            is_example: isExampleShop(s.id),
           };
         } catch (e) {
           if (e instanceof ApiError && e.status === 404) return null; // 추천할 수 없는 가게

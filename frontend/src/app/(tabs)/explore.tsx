@@ -103,7 +103,10 @@ function Recommendations() {
               <View className="h-11 w-11 rounded-full bg-sand" />
             )}
             <View className="flex-1 gap-1">
-              <Txt v="bold">{it.business_name}</Txt>
+              <View className="flex-row flex-wrap items-center gap-2">
+                <Txt v="bold">{it.business_name}</Txt>
+                {it.is_example ? <Tag label="예시" /> : null}
+              </View>
               <Txt tone="sub">
                 {categoryLabel(it.category)}
                 {it.district ? ` · ${it.district}` : ''}

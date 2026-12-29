@@ -10,7 +10,7 @@ import { getMatchReasons } from '@/lib/endpoints';
 import type { StoreItem } from '@/lib/moreStores';
 import { categoryLabel, reasonLabel } from '@/lib/labels';
 import { Icon } from '@/components/icons';
-import { CtaBar, Screen, Txt } from '@/components/ui';
+import { CtaBar, Screen, Tag, Txt } from '@/components/ui';
 
 // README(FD-03) 고정 문구: 코드별 설명
 const REASON_DESC: Record<string, string> = {
@@ -59,12 +59,15 @@ function ImageArea({ uri, empty = '가게가 직접 등록한 대표 이미지' 
   );
 }
 
-function Intro({ name, sub }: { name: string; sub: string }) {
+function Intro({ name, sub, example }: { name: string; sub: string; example?: boolean }) {
   return (
     <View className="flex-row items-center justify-between gap-3">
-      <Txt v="h24" className="flex-shrink">
-        {name}
-      </Txt>
+      <View className="flex-shrink flex-row flex-wrap items-center gap-2">
+        <Txt v="h24" className="flex-shrink">
+          {name}
+        </Txt>
+        {example ? <Tag label="예시" /> : null}
+      </View>
       <Txt tone="sub">{sub}</Txt>
     </View>
   );
@@ -169,7 +172,7 @@ function ServerStore({ item }: { item: StoreItem }) {
       footer={<CtaBar primary={{ label: '협업 제안하기', onPress: request }} />}
     >
       <ImageArea uri={item.photo_url} empty="아직 등록한 사진이 없어요" />
-      <Intro name={item.business_name} sub={item.district ? `${cat} · ${item.district}` : cat} />
+      <Intro name={item.business_name} sub={item.district ? `${cat} · ${item.district}` : cat} example={item.is_example === true} />
       <Divider />
       {codes === null ? (
         <Txt tone="sub">추천 이유를 불러오고 있어요</Txt>

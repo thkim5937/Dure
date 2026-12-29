@@ -415,6 +415,7 @@ paths:
                     has_open_post: false
                     past_collaboration: false
                     match_id: 7
+                    is_example: false
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1841,6 +1842,7 @@ components:
       - has_open_post
       - past_collaboration
       - match_id
+      - is_example
       properties:
         rank:
           type: integer
@@ -1874,6 +1876,9 @@ components:
           type: integer
           format: int64
           description: Pass as match_id when creating a request with source ai_recommendation.
+        is_example:
+          type: boolean
+          description: True for seed example shops (business ids 101-110); clients label them as examples.
     MatchReasons:
       type: object
       description: Never contains a score.

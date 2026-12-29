@@ -15,6 +15,7 @@ from app.api.deps import (
 )
 from app.core.errors import AppError, ErrorCode
 from app.core.schemas import DataResponse
+from app.domain.example_shop import is_example_shop
 from app.domain.recommendation_v12 import rank_candidates, recommend
 from app.domain.repositories import (
     CandidateReader,
@@ -41,6 +42,7 @@ class RecommendationItem(BaseModel):
     has_open_post: bool
     past_collaboration: bool
     match_id: int
+    is_example: bool
 
 
 class RecommendationSnapshot(BaseModel):
@@ -97,6 +99,7 @@ def _snapshot_response(snap, reader: CandidateReader, candidates) -> Recommendat
             has_open_post=profiles[e.business_id].open_post,
             past_collaboration=e.past_collaboration,
             match_id=e.match_id,
+            is_example=is_example_shop(e.business_id),
         )
         for e in snap.entries
     ]

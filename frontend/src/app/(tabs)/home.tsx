@@ -7,7 +7,7 @@ import { useDemoFlow } from '@/state/demoFlow';
 import { useOpenRecommendations } from '@/state/useOpenRecommendations';
 import { categoryLabel, reasonLabel } from '@/lib/labels';
 import { C } from '@/lib/colors';
-import { Button, Card, Screen, Txt } from '@/components/ui';
+import { Button, Card, Screen, Tag, Txt } from '@/components/ui';
 
 // Figma 사진 자리: #F2F2F2 + #BFBFBF 테두리 (공통 Placeholder는 색이 달라서 여기서 그려요)
 function Photo({ width, height, uri }: { width?: number; height: number; uri?: string | null }) {
@@ -44,6 +44,7 @@ export default function Home() {
         meta: [categoryLabel(it.category), it.district].filter(Boolean).join(' · '),
         note: noteFor(it.reason_codes, i),
         photo: it.photo_url,
+        example: it.is_example === true,
       }))
     : (['gyeol', 'moa'] as StoreId[]).map((id) => ({
         id,
@@ -51,6 +52,7 @@ export default function Home() {
         meta: STORES[id].cat,
         note: id === 'moa' ? '지난 수락 이력' : STORES[id].badge,
         photo: null as string | null,
+        example: false,
       }));
 
   return (
@@ -72,7 +74,10 @@ export default function Home() {
               accessibilityLabel={`${p.name} 가게 프로필`}
             >
               <Photo height={72} uri={p.photo} />
-              <Txt v="bold">{p.name}</Txt>
+              <View className="flex-row flex-wrap items-center gap-2">
+                <Txt v="bold">{p.name}</Txt>
+                {p.example ? <Tag label="예시" /> : null}
+              </View>
               <Txt tone="sub">{p.meta}</Txt>
               {p.note ? <Txt>{p.note}</Txt> : null}
             </Card>

@@ -3,7 +3,7 @@ import { Image, Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '@/state/AppContext';
 import { useDemoFlow } from '@/state/demoFlow';
-import { Txt } from '@/components/ui';
+import { Tag, Txt } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { goTab } from '@/lib/nav';
 import { categoryLabel } from '@/lib/labels';
@@ -64,6 +64,7 @@ export default function RequestSent() {
                       <Txt v="bold" numberOfLines={1}>
                         {it.business_name}
                       </Txt>
+                      {it.is_example ? <Tag label="예시" /> : null}
                       <Txt tone="sub" numberOfLines={1}>
                         {categoryLabel(it.category)}
                         {it.district ? ` · ${it.district}` : ''}

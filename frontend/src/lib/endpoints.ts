@@ -17,6 +17,7 @@ export type RecommendationItem = {
   has_open_post: boolean;
   past_collaboration: boolean;
   match_id: number;
+  is_example?: boolean; // 서버가 오래됐으면 없을 수 있어요. 없으면 false
 };
 
 export type RecommendationSnapshot = {
