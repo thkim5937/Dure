@@ -1,12 +1,13 @@
 // 04 프로필 설정 2 (여기서 한 번에 저장해요)
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Alert, Image, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/state/AppContext';
 import { useDemoFlow } from '@/state/demoFlow';
 import { Button, ChipGroup, CtaBar, FormField, Placeholder, Progress, Screen, Txt } from '@/components/ui';
 import { C } from '@/lib/colors';
+import { MAX_PHOTOS, useStorePhotos, type Photo } from '@/lib/photos';
 import { resetTo } from '@/lib/nav';
 import {
   COLLABS,
@@ -31,6 +32,7 @@ export default function ProfileSetup2() {
   const retry = useProfileLoad(false); // 1번 화면에서 이미 읽었어요. 여기서 다시 읽으면 고친 값이 지워져요
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
+  const store = useStorePhotos();
   const editing = state.editingProfile;
   const set = (patch: Partial<ProfileDraft>) => update((s) => ({ profile: { ...s.profile, ...patch } }));
 
@@ -39,6 +41,12 @@ export default function ProfileSetup2() {
     if (next) set({ [key]: next });
     else toast(`${name}은(는) 최대 ${max}개까지 고를 수 있어요`);
   };
+
+  const confirmDelete = (photo: Photo, n: number) =>
+    Alert.alert(`사진 ${n}을(를) 지울까요?`, '지우면 바로 삭제돼요', [
+      { text: '취소', style: 'cancel' },
+      { text: '지우기', style: 'destructive', onPress: () => void store.remove(photo) },
+    ]);
 
   const save = async () => {
     if (saving || !myBusiness) return;
@@ -134,23 +142,38 @@ export default function ProfileSetup2() {
 
       <View className="gap-2">
         <Txt v="bold">가게 사진 (1장에서 3장)</Txt>
-        {/* TODO: expo-image-picker로 실제 사진 고르기. 지금은 자리만 늘었다 줄었다 해요. */}
-        <View className="flex-row gap-2.5">
-          {Array.from({ length: state.photos }, (_, i) => (
-            <Placeholder
-              key={i}
-              label="사진"
-              width={88}
-              height={88}
-              accessibilityLabel={`사진 ${i + 1} 삭제`}
-              onPress={() => update({ photos: state.photos - 1 })}
-            />
-          ))}
-          {state.photos < 3 && (
-            <Placeholder label="+ 추가" width={88} height={88} onPress={() => update({ photos: state.photos + 1 })} />
-          )}
-        </View>
-        <Txt tone="sub">AI가 사진으로 가게 분위기를 읽어요</Txt>
+        {store.load === 'loading' && <Txt tone="sub">사진을 불러오는 중이에요</Txt>}
+        {store.load === 'error' && (
+          <View className="gap-3">
+            <Txt>사진을 불러오지 못했어요.</Txt>
+            <Button label="다시 불러오기" onPress={store.reload} />
+          </View>
+        )}
+        {store.load === 'ok' && (
+          <View className="flex-row gap-2.5">
+            {store.photos.map((p, i) => (
+              <Pressable
+                key={p.id}
+                onPress={() => confirmDelete(p, i + 1)}
+                disabled={store.busy !== null}
+                accessibilityRole="button"
+                accessibilityLabel={`사진 ${i + 1} 삭제`}
+              >
+                <Image source={{ uri: p.image_url }} style={{ width: 88, height: 88, borderRadius: 8 }} />
+              </Pressable>
+            ))}
+            {store.photos.length < MAX_PHOTOS && (
+              <Placeholder
+                label={store.busy === 'add' ? '올리는 중...' : '+ 추가'}
+                width={88}
+                height={88}
+                accessibilityLabel="사진 추가"
+                onPress={store.busy === null ? store.add : undefined}
+              />
+            )}
+          </View>
+        )}
+        <Txt tone="sub">사진은 고르거나 지우면 바로 저장돼요</Txt>
       </View>
 
       <FormField name="insta" label="인스타그램 링크 (선택)" placeholder="instagram.com/내가게" keyboardType="url" />

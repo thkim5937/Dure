@@ -44,7 +44,6 @@ export type AppState = {
   cat: string; // 업종 한글 라벨 (다른 화면 표시용). 가게 이름·인스타는 form에 있어요.
   profile: ProfileDraft; // 서버에서 읽어 온 값을 고치는 중인 프로필
   profileLoad: 'idle' | 'loading' | 'ok' | 'error';
-  photos: number;
   introIdx: number;
   editingProfile: boolean; // 21 내 가게 > 프로필 수정으로 03에 들어온 경우
   // 탐색과 요청 (06~11, 17~19)
@@ -106,7 +105,6 @@ export const createInitialState = (): AppState => ({
   cat: '',
   profile: EMPTY_PROFILE,
   profileLoad: 'idle',
-  photos: 2,
   introIdx: 0,
   editingProfile: false,
   exploreMode: 'AI 추천',
