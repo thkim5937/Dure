@@ -3,12 +3,14 @@ import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/state/AppContext';
-import { INTROS, MY_HISTORY, POSTS, STORES, type StoreId } from '@/data';
+import { MY_HISTORY, POSTS, STORES, type StoreId } from '@/data';
 import { Button, Card, Placeholder, Screen, Txt } from '@/components/ui';
 import { C } from '@/lib/colors';
+import { useProfileLoad } from '@/lib/profile';
 
 export default function MyStore() {
   const { state, update } = useApp();
+  useProfileLoad();
 
   const savedItems = state.saved.map((k) => {
     const [type, id] = k.split(':');
@@ -46,11 +48,10 @@ export default function MyStore() {
           </View>
         </View>
         <View className="flex-1">
-          <Txt v="h20">{state.form.storeName || '성수 봄빵 베이커리'}</Txt>
-          <Txt tone="sub">{state.cat || '베이커리'} · 성수동</Txt>
+          <Txt v="h20">{state.form.storeName}</Txt>
+          <Txt tone="sub">{[state.cat, state.profile.district].filter(Boolean).join(' · ')}</Txt>
         </View>
       </View>
-      <Txt>{INTROS[state.introIdx]}</Txt>
       <Button
         label="프로필 수정"
         size="md"

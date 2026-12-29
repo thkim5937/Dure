@@ -10,6 +10,7 @@ import {
   type SentRequest,
   type StoreId,
 } from '@/data';
+import { EMPTY_PROFILE, type ProfileDraft } from '@/lib/profile';
 
 export type Form = {
   email: string;
@@ -40,15 +41,9 @@ export type AppState = {
   verified: boolean;
   reverify: boolean; // 25 사업자 인증 정보 > 다시 인증하기로 02에 들어온 경우
   // 프로필 (03, 04)
-  cat: string;
-  customCats: string[];
-  audience: string[];
-  customAudience: string[];
-  days: string[];
-  hourOpts: string[];
-  start: string;
-  end: string;
-  moods: string[];
+  cat: string; // 업종 한글 라벨 (다른 화면 표시용). 가게 이름·인스타는 form에 있어요.
+  profile: ProfileDraft; // 서버에서 읽어 온 값을 고치는 중인 프로필
+  profileLoad: 'idle' | 'loading' | 'ok' | 'error';
   photos: number;
   introIdx: number;
   editingProfile: boolean; // 21 내 가게 > 프로필 수정으로 03에 들어온 경우
@@ -108,15 +103,9 @@ export const createInitialState = (): AppState => ({
   },
   verified: false,
   reverify: false,
-  cat: '베이커리',
-  customCats: ['베이커리'],
-  audience: ['연인', '가족'],
-  customAudience: [],
-  days: ['월', '화', '수', '목', '금', '토'],
-  hourOpts: [],
-  start: '',
-  end: '',
-  moods: ['아늑한', '조용한'],
+  cat: '',
+  profile: EMPTY_PROFILE,
+  profileLoad: 'idle',
   photos: 2,
   introIdx: 0,
   editingProfile: false,

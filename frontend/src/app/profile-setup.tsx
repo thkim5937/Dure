@@ -2,83 +2,123 @@
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '@/state/AppContext';
-import { AddChip, Chip, ChipGroup, CtaBar, FormField, Progress, Screen, TimeSelect, Txt } from '@/components/ui';
-
-const CATEGORIES = ['카페', '꽃집', '공방', '서점', '식당', '패션', '라이프스타일'];
-const AUDIENCE = ['직장인', '연인', '가족', '관광객', '학생'];
-const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
-const HOUR_OPTIONS = ['예약제', '공휴일 휴무', '격주 휴무'];
+import { AddChip, Button, Chip, ChipGroup, CtaBar, Field, FormField, Progress, Screen, TimeSelect, Txt } from '@/components/ui';
+import {
+  CATEGORIES,
+  CUSTOMERS,
+  DAYS,
+  FLAGS,
+  MAX,
+  categoryLabel,
+  codeOf,
+  labelsOf,
+  selectedLabels,
+  toggleMax,
+  useProfileLoad,
+  type ProfileDraft,
+} from '@/lib/profile';
 
 export default function ProfileSetup() {
-  const { state, update, toggle, toast } = useApp();
-  const editing = state.editingProfile;
+  const { state, update, toast } = useApp();
+  const { profile, profileLoad } = state;
+  const retry = useProfileLoad();
+  const set = (patch: Partial<ProfileDraft>) => update((s) => ({ profile: { ...s.profile, ...patch } }));
 
-  const save = () => {
-    update({ editingProfile: false });
-    router.back();
-    toast('프로필을 저장했어요');
+  const pickCategory = (category: string, customCategory = '') => {
+    set({ category, customCategory });
+    update({ cat: categoryLabel({ ...profile, category, customCategory }) });
   };
 
-  return (
-    <Screen
-      title="가게 프로필 설정"
-      footer={
-        editing ? (
-          <CtaBar primary={{ label: '저장하기', onPress: save }} />
+  const toggleCustomer = (label: string) => {
+    const next = toggleMax(profile.customers, codeOf(CUSTOMERS, label), MAX.customers);
+    if (next) set({ customers: next });
+    else toast(`주요 고객층은 최대 ${MAX.customers}개까지 고를 수 있어요`);
+  };
+
+  const next = () => {
+    const m: string[] = [];
+    if (!state.form.storeName.trim()) m.push('가게 이름');
+    if (!profile.category) m.push('업종');
+    if (!profile.customers.length) m.push('주요 고객층');
+    if (!profile.district.trim()) m.push('동네');
+    if (m.length) return toast(`${m.join(', ')}을(를) 입력해 주세요`);
+    router.push('/profile-setup-2');
+  };
+
+  if (profileLoad !== 'ok') {
+    return (
+      <Screen title="가게 프로필 설정">
+        {profileLoad === 'error' ? (
+          <View className="gap-3">
+            <Txt>프로필을 불러오지 못했어요.</Txt>
+            <Button label="다시 불러오기" onPress={retry} />
+          </View>
         ) : (
-          <CtaBar primary={{ label: '다음', onPress: () => router.push('/profile-setup-2') }} />
-        )
-      }
-    >
-      {!editing && <Progress step={3} total={4} />}
+          <Txt tone="sub">프로필을 불러오는 중이에요</Txt>
+        )}
+      </Screen>
+    );
+  }
+
+  const custom = profile.category === 'other' ? profile.customCategory : '';
+  return (
+    <Screen title="가게 프로필 설정" footer={<CtaBar primary={{ label: '다음', onPress: next }} />}>
+      {!state.editingProfile && <Progress step={3} total={4} />}
       <FormField name="storeName" label="가게 이름" placeholder="예: 성수 봄빵 베이커리" />
 
       <View className="gap-2">
         <Txt v="bold">업종</Txt>
-        {/* '+'로 목록에 없는 업종을 직접 추가해요. 추가한 업종은 바로 선택돼요. */}
         <View className="flex-row flex-wrap gap-2">
-          {[...CATEGORIES, ...state.customCats].map((c) => (
-            <Chip key={c} label={c} on={state.cat === c} onPress={() => update({ cat: c })} />
+          {CATEGORIES.map((c) => (
+            <Chip
+              key={c.code}
+              label={c.label}
+              on={profile.category === c.code && !(c.code === 'other' && custom)}
+              onPress={() => pickCategory(c.code)}
+            />
           ))}
-          <AddChip
-            label="업종 직접 추가"
-            onAdd={(v) =>
-              update((s) => ({
-                customCats: s.customCats.includes(v) || CATEGORIES.includes(v) ? s.customCats : [...s.customCats, v],
-                cat: v,
-              }))
-            }
-          />
+          {custom !== '' && <Chip label={custom} on onPress={() => pickCategory('other', custom)} />}
+          {/* '+'로 목록에 없는 업종을 직접 추가해요. 업종은 기타로, 이름은 따로 저장돼요. */}
+          <AddChip label="업종 직접 추가" onAdd={(v) => pickCategory('other', v.slice(0, MAX.text))} />
         </View>
       </View>
 
       <View className="gap-2">
-        <Txt v="bold">주요 고객층</Txt>
-        <View className="flex-row flex-wrap gap-2">
-          {[...AUDIENCE, ...state.customAudience].map((c) => (
-            <Chip key={c} label={c} on={state.audience.includes(c)} onPress={() => toggle('audience', c)} />
-          ))}
-          <AddChip
-            label="고객층 직접 추가"
-            onAdd={(v) =>
-              update((s) => ({
-                customAudience:
-                  s.customAudience.includes(v) || AUDIENCE.includes(v) ? s.customAudience : [...s.customAudience, v],
-                audience: s.audience.includes(v) ? s.audience : [...s.audience, v],
-              }))
-            }
-          />
-        </View>
+        <Txt v="bold">주요 고객층 (최대 {MAX.customers}개)</Txt>
+        <ChipGroup
+          options={labelsOf(CUSTOMERS)}
+          value={selectedLabels(CUSTOMERS, profile.customers)}
+          onChange={toggleCustomer}
+        />
       </View>
+
+      <Field
+        label="동네"
+        placeholder="예: 성수동"
+        value={profile.district}
+        onChangeText={(v) => set({ district: v.slice(0, MAX.text) })}
+      />
 
       <View className="gap-2">
         <Txt v="bold">영업 시간대</Txt>
-        <ChipGroup fill options={DAYS} value={state.days} onChange={(d) => toggle('days', d)} />
-        <ChipGroup options={HOUR_OPTIONS} value={state.hourOpts} onChange={(o) => toggle('hourOpts', o)} />
+        <ChipGroup
+          fill
+          options={labelsOf(DAYS)}
+          value={selectedLabels(DAYS, profile.days)}
+          onChange={(d) => set({ days: toggleMax(profile.days, codeOf(DAYS, d)) ?? profile.days })}
+        />
+        <ChipGroup
+          options={FLAGS.map((f) => f.label)}
+          value={FLAGS.filter((f) => profile[f.key]).map((f) => f.label)}
+          onChange={(l) => {
+            const f = FLAGS.find((x) => x.label === l);
+            if (f) set({ [f.key]: !profile[f.key] });
+          }}
+        />
       </View>
       <View className="flex-row gap-4">
-        <TimeSelect label="시작 시간" value={state.start} onChange={(v) => update({ start: v })} />
-        <TimeSelect label="종료 시간" value={state.end} onChange={(v) => update({ end: v })} />
+        <TimeSelect label="시작 시간" value={profile.opening} onChange={(v) => set({ opening: v })} />
+        <TimeSelect label="종료 시간" value={profile.closing} onChange={(v) => set({ closing: v })} />
       </View>
     </Screen>
   );
