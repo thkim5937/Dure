@@ -6,6 +6,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
+from app.core.errors import AppError, ErrorCode
 from app.domain.repositories import NewIdea, NewPost
 from app.infra.memory.content_repository import InMemoryCollabContentRepository
 from app.infra.supabase.content_repository import SupabaseCollabContentRepository
@@ -40,8 +41,21 @@ class FakePostgrest:
                 return False
         return True
 
+    def _select_idea(self, args):
+        rid, iid = args["p_request_id"], args["p_idea_id"]
+        ideas = [r for r in self.rows if r["collab_request_id"] == rid and r["content_type"] == "collab_idea"]
+        target = next((r for r in ideas if r["id"] == iid), None)
+        if target is None:
+            return httpx.Response(200, json={"result": "not_found"})
+        for r in ideas:
+            r["is_selected"] = r is target
+        keys = ("id", "collab_request_id", "title", "idea_text", "is_selected")
+        return httpx.Response(200, json={"result": "ok"} | {k: target[k] for k in keys})
+
     def handle(self, req: httpx.Request) -> httpx.Response:
         self.calls.append(req)
+        if req.method == "POST" and req.url.path.endswith("/rpc/nook_select_collab_idea"):
+            return self._select_idea(json.loads(req.content))
         if req.method == "POST":
             out = []
             for b in json.loads(req.content):
@@ -160,27 +174,37 @@ def test_rest_post_body():
     assert (body[0]["asset_format"], body[0]["creation_mode"], body[0]["hashtags"]) == ("post", "ai", ["#a"])
 
 
-def test_rest_select_queries():
+def test_rest_select_sends_single_rpc():
     fake = FakePostgrest()
     r = rest_repo(fake)
     a, b = r.add_ideas(1, ideas("a", "b"), None)
     r.select_idea(1, a.id)
     fake.calls.clear()
-    r.select_idea(1, b.id)
-    check, unselect, select = fake.calls
-    base = {"collab_request_id": "eq.1", "content_type": "eq.collab_idea"}
-    assert (check.method, dict(check.url.params)) == ("GET", base | {"select": "id", "id": f"eq.{b.id}", "limit": "1"})
-    assert (unselect.method, dict(unselect.url.params), json.loads(unselect.content)) == (
-        "PATCH", base | {"is_selected": "is.true"}, {"is_selected": False})
-    assert (select.method, dict(select.url.params), json.loads(select.content)) == (
-        "PATCH", base | {"id": f"eq.{b.id}"}, {"is_selected": True})
+    assert r.select_idea(1, b.id).id == b.id
+    (call,) = fake.calls
+    assert call.method == "POST" and call.url.path.endswith("/rpc/nook_select_collab_idea")
+    assert json.loads(call.content) == {"p_request_id": 1, "p_idea_id": b.id}
 
 
-def test_rest_foreign_idea_sends_no_patch():
+def test_rest_foreign_idea_returns_none_after_single_rpc():
     fake = FakePostgrest()
     r = rest_repo(fake)
     r.add_ideas(1, ideas("a"), None)
     (other,) = r.add_ideas(2, ideas("x"), None)
+    before = [dict(row) for row in fake.rows]
     fake.calls.clear()
     assert r.select_idea(1, other.id) is None
-    assert [c.method for c in fake.calls] == ["GET"]
+    assert [c.url.path.rsplit("/", 1)[-1] for c in fake.calls] == ["nook_select_collab_idea"]
+    assert fake.rows == before
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [[], None, {}, {"result": "weird"}, {"result": "ok", "id": 1}],
+)
+def test_rest_unexpected_rpc_result_is_internal_error(payload):
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, json=payload))
+    client = SupabaseRestClient("https://x.test/rest/v1", SecretStr("dummy"), transport=transport)
+    with pytest.raises(AppError) as exc:
+        SupabaseCollabContentRepository(client).select_idea(1, 1)
+    assert exc.value.code == ErrorCode.INTERNAL_ERROR

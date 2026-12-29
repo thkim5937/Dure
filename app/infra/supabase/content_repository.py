@@ -1,12 +1,13 @@
 """Supabase REST adapter for CollabContentRepository (E-19, E-21, E-22) on collab_contents.
 
-Single idea selection is enforced here: the DB unique index only covers rows with an asset_format,
-and ideas have none. Only ints and enum values reach the query string.
+Single idea selection is enforced by the DB function nook_select_collab_idea (row lock + one transaction)
+and the partial unique index nook_collab_contents_one_selected_idea. Only ints and enum values reach the query string.
 """
 
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from app.core.errors import AppError, ErrorCode
 from app.domain.repositories import Idea, NewIdea, NewPost, Post
 from app.infra.supabase.collab_request_repository import _int
 from app.infra.supabase_rest import SupabaseRestClient
@@ -17,6 +18,10 @@ IDEA_CONTENT_TYPE = "collab_idea"
 POST_CONTENT_TYPE = "instagram"
 POST_ASSET_FORMAT = "post"
 CREATION_MODE = "ai"
+
+
+def _internal() -> AppError:
+    return AppError(ErrorCode.INTERNAL_ERROR, "Internal server error.")
 
 
 def _idea(row: dict[str, Any]) -> Idea:
@@ -57,12 +62,17 @@ class SupabaseCollabContentRepository:
         return [_idea(r) for r in rows]
 
     def select_idea(self, request_id: int, idea_id: int) -> Idea | None:
-        base = self._ideas_of(request_id)
-        if not self._client.select(TABLE, base | {"select": "id", "id": f"eq.{_int(idea_id)}", "limit": "1"}):
+        result = self._client.rpc("nook_select_collab_idea", {"p_request_id": _int(request_id), "p_idea_id": _int(idea_id)})
+        if not isinstance(result, dict):
+            raise _internal()
+        if result.get("result") == "not_found":
             return None
-        self._client.update(TABLE, base | {"is_selected": "is.true"}, {"is_selected": False})
-        rows = self._client.update(TABLE, base | {"id": f"eq.{_int(idea_id)}"}, {"is_selected": True})
-        return _idea(rows[0]) if rows else None
+        if result.get("result") != "ok":
+            raise _internal()
+        try:
+            return _idea(result)
+        except KeyError:
+            raise _internal() from None
 
     def selected_idea(self, request_id: int) -> Idea | None:
         rows = self._client.select(

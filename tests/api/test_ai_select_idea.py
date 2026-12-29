@@ -90,7 +90,8 @@ def test_supabase_mode_select_then_conditional_stage_patch(env):
 
     res = select(env, env.accepted, a)
     assert res.status_code == 200 and res.json()["data"]["stage"] == "idea_ready"
-    assert [c.method for c in content_fake.calls] == ["GET", "PATCH", "PATCH"]
+    assert [c.method for c in content_fake.calls] == ["POST"]
+    assert content_fake.calls[0].url.path.endswith("/rpc/nook_select_collab_idea")
     assert [c.method for c in project_fake.calls] == ["GET", "PATCH"]
     patch = project_fake.calls[1]
     assert patch.url.path.endswith("/collab_projects")

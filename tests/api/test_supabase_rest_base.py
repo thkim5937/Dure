@@ -87,6 +87,8 @@ class FakeRest:
     def __call__(self, self_transport, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         table = request.url.path.rsplit("/", 1)[-1]
+        if request.method == "POST" and table == "nook_select_collab_idea":
+            return self.on_select_idea(request)
         rows = self.rows[table]
         q = dict(request.url.params)
         if request.method == "GET":
@@ -101,6 +103,18 @@ class FakeRest:
             if table == "collab_requests" and values.get("status") == "accepted":  # DB trigger
                 self.seed_project(len(self.rows["collab_projects"]) + 1, r["id"])
         return httpx.Response(200, json=hit, request=request)
+
+    def on_select_idea(self, request):
+        args = json.loads(request.content)
+        ideas = [r for r in self.rows["collab_contents"]
+                 if r["collab_request_id"] == args["p_request_id"] and r["content_type"] == "collab_idea"]
+        target = next((r for r in ideas if r["id"] == args["p_idea_id"]), None)
+        if target is None:
+            return httpx.Response(200, json={"result": "not_found"}, request=request)
+        for r in ideas:
+            r["is_selected"] = r is target
+        keys = ("id", "collab_request_id", "title", "idea_text", "is_selected")
+        return httpx.Response(200, json={"result": "ok"} | {k: target[k] for k in keys}, request=request)
 
     def on_post(self, table, rows, request):
         body = json.loads(request.content)
