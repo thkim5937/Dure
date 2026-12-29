@@ -31,6 +31,19 @@ export async function loadMoreStores(businessId: number, shownIds: number[]): Pr
   // 대기 중이거나 이미 수락한 상대는 추천처럼 빼요.
   const skip = new Set<number>([...shownIds, ...(await loadRequestedIds(businessId))]);
 
+  // 목록 가게들의 첫 사진(display_order, id 순). 실패해도 목록은 사진 없이 보여요.
+  const photoOf = new Map<number, string>();
+  const ids = stores.data.filter((s) => !skip.has(s.id)).map((s) => s.id);
+  if (ids.length) {
+    const ph = await supabase
+      .from('business_photos')
+      .select('business_id,image_url')
+      .in('business_id', ids)
+      .order('display_order', { ascending: true })
+      .order('id', { ascending: true });
+    if (!ph.error && ph.data) for (const p of ph.data) if (!photoOf.has(p.business_id)) photoOf.set(p.business_id, p.image_url);
+  }
+
   const items = await Promise.all(
     stores.data
       .filter((s) => !skip.has(s.id))
@@ -42,7 +55,7 @@ export async function loadMoreStores(businessId: number, shownIds: number[]): Pr
             business_name: s.business_name,
             category: s.category,
             district: s.district,
-            photo_url: null,
+            photo_url: photoOf.get(s.id) ?? null,
             reason_codes,
             past_collaboration: false,
             match_id: null,

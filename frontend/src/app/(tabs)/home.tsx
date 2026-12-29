@@ -1,5 +1,5 @@
 // 05 홈 — live Figma 기준
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '@/state/AppContext';
 import { STORES, type StoreId } from '@/data';
@@ -10,13 +10,13 @@ import { C } from '@/lib/colors';
 import { Button, Card, Screen, Txt } from '@/components/ui';
 
 // Figma 사진 자리: #F2F2F2 + #BFBFBF 테두리 (공통 Placeholder는 색이 달라서 여기서 그려요)
-function Photo({ width, height }: { width?: number; height: number }) {
+function Photo({ width, height, uri }: { width?: number; height: number; uri?: string | null }) {
   return (
     <View
-      className="items-center justify-center rounded-lg border border-outline"
+      className="items-center justify-center overflow-hidden rounded-lg border border-outline"
       style={{ width, height, backgroundColor: '#F2F2F2' }}
     >
-      <Txt tone="sub">사진</Txt>
+      {uri ? <Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : <Txt tone="sub">사진</Txt>}
     </View>
   );
 }
@@ -43,12 +43,14 @@ export default function Home() {
         name: it.business_name,
         meta: [categoryLabel(it.category), it.district].filter(Boolean).join(' · '),
         note: noteFor(it.reason_codes, i),
+        photo: it.photo_url,
       }))
     : (['gyeol', 'moa'] as StoreId[]).map((id) => ({
         id,
         name: STORES[id].name,
         meta: STORES[id].cat,
         note: id === 'moa' ? '지난 수락 이력' : STORES[id].badge,
+        photo: null as string | null,
       }));
 
   return (
@@ -69,7 +71,7 @@ export default function Home() {
               onPress={() => router.push(`/store/${p.id}`)}
               accessibilityLabel={`${p.name} 가게 프로필`}
             >
-              <Photo height={72} />
+              <Photo height={72} uri={p.photo} />
               <Txt v="bold">{p.name}</Txt>
               <Txt tone="sub">{p.meta}</Txt>
               {p.note ? <Txt>{p.note}</Txt> : null}

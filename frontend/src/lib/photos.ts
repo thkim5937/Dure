@@ -1,5 +1,5 @@
 // 가게 사진(business_photos 표 + business-photos 저장소). 사진은 한 번에 한 장씩, 최대 3장이에요.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/state/AppContext';
@@ -117,10 +117,10 @@ export function useStorePhotos() {
     };
   }, [id, tries]);
 
-  const reload = () => {
+  const reload = useCallback(() => {
     setLoad('loading');
     setTries((t) => t + 1);
-  };
+  }, []);
 
   const run = async (kind: 'add' | 'delete', job: () => Promise<void>) => {
     if (lock.current || id === undefined) return;

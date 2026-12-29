@@ -118,7 +118,7 @@ class SupabaseCandidateReader:
         names = c.select("business_profiles", {"select": "id,business_name", "id": _ids(ids)})
         photos = c.select(
             "business_photos",
-            {"select": "business_id,image_url", "business_id": _ids(ids), "order": "id"},
+            {"select": "business_id,image_url", "business_id": _ids(ids), "order": "display_order,id"},
         )
         first: dict[int, str] = {}
         for p in photos:

@@ -128,3 +128,21 @@ def test_s_collab_from_loaded_profiles():
     by = {c.id: c for c in cands}
     assert score(a, by[2]).s_collab == 1 / 3
     assert score(a, by[3]).s_collab == 0.5
+
+
+def test_load_cards_orders_photos_by_display_order_then_id():
+    calls = []
+
+    def handler(req):
+        t = req.url.path.rsplit("/", 1)[-1]
+        calls.append((t, dict(req.url.params)))
+        if t == "business_profiles":
+            return httpx.Response(200, json=[{"id": 1, "business_name": "n"}])
+        return httpx.Response(200, json=[{"business_id": 1, "image_url": "u"}])
+
+    from app.infra.supabase_rest import SupabaseRestClient
+
+    client = SupabaseRestClient("https://x.test/rest/v1", SecretStr("dummy"), transport=httpx.MockTransport(handler))
+    cards = SupabaseCandidateReader(client).load_cards([1])
+    assert cards[1].photo_url == "u"
+    assert [p["order"] for t, p in calls if t == "business_photos"] == ["display_order,id"]

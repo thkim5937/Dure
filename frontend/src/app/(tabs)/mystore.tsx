@@ -1,6 +1,6 @@
 // 21 내 가게
 import { useCallback } from 'react';
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '@/state/AppContext';
@@ -8,15 +8,19 @@ import { MY_HISTORY, POSTS, STORES, type StoreId } from '@/data';
 import { Button, Card, Placeholder, Screen, Txt } from '@/components/ui';
 import { C } from '@/lib/colors';
 import { useProfileLoad } from '@/lib/profile';
+import { useStorePhotos } from '@/lib/photos';
 
 export default function MyStore() {
   const { state, update } = useApp();
   const reload = useProfileLoad(false);
+  const { photos, reload: reloadPhotos } = useStorePhotos();
+  const logo = photos[0]?.image_url;
   // 탭에 올 때마다 다시 읽어서, 저장 안 한 수정이 화면에 남지 않게 해요
   useFocusEffect(
     useCallback(() => {
       void reload();
-    }, [reload]),
+      reloadPhotos();
+    }, [reload, reloadPhotos]),
   );
 
   const savedItems = state.saved.map((k) => {
@@ -48,7 +52,11 @@ export default function MyStore() {
     >
       <View className="flex-row items-center gap-3">
         <View>
-          <Placeholder label="로고" width={64} height={64} round />
+          {logo ? (
+            <Image source={{ uri: logo }} style={{ width: 64, height: 64, borderRadius: 32 }} resizeMode="cover" />
+          ) : (
+            <Placeholder label="로고" width={64} height={64} round />
+          )}
           {/* 사업자 인증 완료 표시 */}
           <View className="absolute -bottom-0.5 -right-1 rounded-full bg-white" accessibilityLabel="사업자 인증 완료">
             <Ionicons name="checkmark-circle-outline" size={24} color={C.brand} />

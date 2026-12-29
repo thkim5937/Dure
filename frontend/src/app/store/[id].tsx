@@ -49,12 +49,12 @@ function BookmarkButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-function ImageArea({ uri }: { uri?: string | null }) {
+function ImageArea({ uri, empty = '가게가 직접 등록한 대표 이미지' }: { uri?: string | null; empty?: string }) {
   if (uri) return <Image source={{ uri }} style={{ height: 140, borderRadius: 8 }} resizeMode="cover" />;
   return (
     <View className="h-[140px] items-center justify-center gap-2 rounded-lg border border-outline bg-[#f2f2f2]">
       <Icon name="icon-image" />
-      <Txt tone="sub">가게가 직접 등록한 대표 이미지</Txt>
+      <Txt tone="sub">{empty}</Txt>
     </View>
   );
 }
@@ -168,7 +168,7 @@ function ServerStore({ item }: { item: StoreItem }) {
       right={<BookmarkButton onPress={() => toast('(구현 예정)')} />}
       footer={<CtaBar primary={{ label: '협업 제안하기', onPress: request }} />}
     >
-      <ImageArea uri={item.photo_url} />
+      <ImageArea uri={item.photo_url} empty="아직 등록한 사진이 없어요" />
       <Intro name={item.business_name} sub={item.district ? `${cat} · ${item.district}` : cat} />
       <Divider />
       {codes === null ? (
