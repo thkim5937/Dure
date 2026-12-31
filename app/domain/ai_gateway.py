@@ -4,7 +4,7 @@ import logging
 import re
 from collections.abc import Callable
 from datetime import date
-from typing import Any
+from typing import Any, Protocol
 
 from app.domain.ai import (
     AILimitExceeded,
@@ -38,6 +38,12 @@ def sanitize_free_text(text: str, max_len: int = 200) -> str:
     return text[:max_len]
 
 
+class CallLimiter(Protocol):
+    def check_and_count(self, user_id: Any) -> None:
+        """Count one call for today (UTC) or raise AILimitExceeded."""
+        ...
+
+
 class DailyCallLimiter:
     """In-memory count per (user, UTC date). ponytail: old dates are never evicted; fine for a demo process."""
 
@@ -56,7 +62,7 @@ class DailyCallLimiter:
 class AIGateway:
     def __init__(
         self,
-        limiter: DailyCallLimiter,
+        limiter: CallLimiter,
         monotonic: Callable[[], float],
         logger: logging.Logger | None = None,
     ):

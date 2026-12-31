@@ -210,3 +210,14 @@ def test_supabase_client_uses_rest_v1_base(supabase, monkeypatch):
         monkeypatch.setattr(settings, "SUPABASE_URL", url)
         SupabaseBusinessOwnership(deps.get_supabase_client()).get_business_access(101)
     assert paths == ["/rest/v1/business_profiles"] * 2
+
+
+def test_ai_gateway_limiter_follows_backend(supabase, monkeypatch):
+    from app.infra.supabase.ai_usage_limiter import SupabaseDailyCallLimiter
+
+    deps._memory_ai_gateway.cache_clear()
+    assert type(deps.get_ai_gateway()._limiter) is SupabaseDailyCallLimiter
+    monkeypatch.setattr(settings, "REPO_BACKEND", "memory")
+    gw = deps.get_ai_gateway()
+    assert gw is deps.get_ai_gateway() and type(gw._limiter).__name__ == "DailyCallLimiter"
+    deps._memory_ai_gateway.cache_clear()

@@ -47,6 +47,7 @@ from app.infra.memory.recommendation_snapshot_repository import (
 )
 from app.infra.memory.recommendation_store import InMemoryRecommendationStore
 from app.infra.supabase.admin_verification_repository import SupabaseAdminVerificationRepository
+from app.infra.supabase.ai_usage_limiter import SupabaseDailyCallLimiter
 from app.infra.supabase.business_ownership import SupabaseBusinessOwnership
 from app.infra.supabase.business_registration_repository import (
     SupabaseBusinessRegistrationRepository,
@@ -263,8 +264,15 @@ def get_content_store() -> InMemoryContentStore:
 
 
 @lru_cache
-def get_ai_gateway() -> AIGateway:
+def _memory_ai_gateway() -> AIGateway:
     return AIGateway(DailyCallLimiter(settings.LLM_DAILY_CALL_LIMIT, utc_now), time.monotonic)
+
+
+def get_ai_gateway() -> AIGateway:
+    if _supabase():  # the count lives in the DB so it survives restarts
+        limiter = SupabaseDailyCallLimiter(get_supabase_client(), settings.LLM_DAILY_CALL_LIMIT, utc_now)
+        return AIGateway(limiter, time.monotonic)
+    return _memory_ai_gateway()
 
 
 @lru_cache
