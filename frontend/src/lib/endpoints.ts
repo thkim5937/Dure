@@ -49,6 +49,8 @@ export type CollabRequestAccepted = {
   project_id: number;
 };
 
+export type CollabRequestClosed = { request_id: number; status: 'rejected' | 'cancelled'; responded_at: string };
+
 export type RequestMessageCreate = {
   sender_business_id: number;
   receiver_business_id: number;
@@ -112,6 +114,14 @@ export const createCollabRequest = (body: CollabRequestCreate) =>
 // post_v1_collab_requests_id_accept (E-14) POST /v1/collab-requests/{id}/accept
 export const acceptCollabRequest = (requestId: number) =>
   apiRequest<CollabRequestAccepted>('POST', `/v1/collab-requests/${requestId}/accept`);
+
+// post_v1_collab_requests_id_reject (E-15) POST /v1/collab-requests/{id}/reject
+export const rejectCollabRequest = (requestId: number) =>
+  apiRequest<CollabRequestClosed>('POST', `/v1/collab-requests/${requestId}/reject`);
+
+// post_v1_collab_requests_id_cancel (E-16) POST /v1/collab-requests/{id}/cancel
+export const cancelCollabRequest = (requestId: number) =>
+  apiRequest<CollabRequestClosed>('POST', `/v1/collab-requests/${requestId}/cancel`);
 
 // post_v1_ai_request_message (E-18) POST /v1/ai/request-message
 export const draftRequestMessage = (body: RequestMessageCreate) =>

@@ -1,23 +1,26 @@
 // 10 받은 요청 상세 (서버의 실제 요청). 예시 카드는 received/[idx]를 써요.
 import { useEffect, useRef, useState } from 'react';
+import { Alert, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useApp } from '@/state/AppContext';
 import { useDemoFlow } from '@/state/demoFlow';
 import { useSession } from '@/state/session';
-import { Button, Card, CtaBar, InfoRow, Screen, StoreHead, Txt } from '@/components/ui';
+import { Button, Card, InfoRow, Screen, StoreHead, Txt } from '@/components/ui';
 import { categoryLabel, collabTypeLabel } from '@/lib/labels';
-import { goBack } from '@/lib/nav';
+import { goBack, goTab } from '@/lib/nav';
 import { ApiError, lastRequestId, userMessage } from '@/lib/api';
-import { acceptCollabRequest } from '@/lib/endpoints';
+import { acceptCollabRequest, rejectCollabRequest } from '@/lib/endpoints';
 import { findReceivedRequest, type ReceivedRequest } from '@/lib/receivedRequests';
 
 export default function ReceivedRequestDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { toast } = useApp();
+  const { toast, update } = useApp();
+  const insets = useSafeAreaInsets();
   const { loading: sessionLoading } = useSession();
   const { myBusiness, myBusinessLoading, setCurrentRequest } = useDemoFlow();
-  const [accepting, setAccepting] = useState(false);
-  const acceptingRef = useRef(false); // 더블 탭 방지: state보다 먼저 동기로 막아요
+  const [busy, setBusy] = useState<'accept' | 'reject'>();
+  const busyRef = useRef(false); // 수락·거절 공용 더블 탭 방지: state보다 먼저 동기로 막아요
   const bizId = myBusiness?.id;
   const key = `${bizId}:${id}`;
   const [found, setFound] = useState<{ key: string; req: ReceivedRequest | null }>();
@@ -46,9 +49,9 @@ export default function ReceivedRequestDetail() {
   }
 
   const accept = async () => {
-    if (acceptingRef.current) return;
-    acceptingRef.current = true;
-    setAccepting(true);
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy('accept');
     try {
       const r = await acceptCollabRequest(req.id);
       if (__DEV__) {
@@ -69,9 +72,35 @@ export default function ReceivedRequestDetail() {
       if (__DEV__)
         console.log(`[received] E-14 status=${e instanceof ApiError ? e.status : 0} requestId=${lastRequestId}`);
       toast(userMessage(e));
-      acceptingRef.current = false;
-      setAccepting(false);
+      busyRef.current = false;
+      setBusy(undefined);
     }
+  };
+
+  const reject = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy('reject');
+    try {
+      await rejectCollabRequest(req.id);
+      if (__DEV__) console.log(`[collab] E-15 status=200 requestId=${lastRequestId}`);
+      update({ collabFilter: 'recv' });
+      goTab('collab');
+      toast('요청을 거절했어요');
+    } catch (e) {
+      if (__DEV__) console.log(`[collab] E-15 status=${e instanceof ApiError ? e.status : 0} requestId=${lastRequestId}`);
+      toast(userMessage(e));
+      busyRef.current = false;
+      setBusy(undefined);
+    }
+  };
+
+  const confirmReject = () => {
+    if (busyRef.current) return;
+    Alert.alert('요청을 거절할까요?', undefined, [
+      { text: '닫기', style: 'cancel' },
+      { text: '거절하기', style: 'destructive', onPress: reject },
+    ]);
   };
 
   return (
@@ -79,7 +108,10 @@ export default function ReceivedRequestDetail() {
       title="받은 요청"
       gap={14}
       footer={
-        <CtaBar primary={{ label: accepting ? '수락하는 중…' : '수락하기', onPress: accept, disabled: accepting }} />
+        <View className="gap-2 bg-white px-5 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
+          <Button label={busy === 'accept' ? '수락하는 중…' : '수락하기'} onPress={accept} disabled={!!busy} />
+          <Button label="거절하기" variant="secondary" onPress={confirmReject} disabled={!!busy} />
+        </View>
       }
     >
       <StoreHead name={req.senderName} sub={categoryLabel(req.senderCategory)} />

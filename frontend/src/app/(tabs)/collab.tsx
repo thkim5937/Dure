@@ -1,12 +1,14 @@
 // 20 협업 탭: 받은 요청 · 보낸 요청 · 진행 · 지난 협업 (서버 데이터만 써요)
-import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { Alert, Pressable, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useApp, type CollabFilter } from '@/state/AppContext';
 import { Button, Card, Chip, Screen, Txt } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { useDemoFlow } from '@/state/demoFlow';
 import { categoryLabel, collabTypeLabel } from '@/lib/labels';
+import { ApiError, lastRequestId, userMessage } from '@/lib/api';
+import { cancelCollabRequest } from '@/lib/endpoints';
 import { loadCollabs, type CollabItem, type Collabs } from '@/lib/collabs';
 
 const FILTERS: [CollabFilter, string][] = [
@@ -48,8 +50,8 @@ const typeLabels = (c: CollabItem) => c.collaborationTypes.map(collabTypeLabel).
 const progressDetail = (c: CollabItem) => c.ideaTitle || c.projectTitle || typeLabels(c);
 
 export default function CollabTab() {
-  const { state, update } = useApp();
-  const { myBusiness, myBusinessError, setCurrentRequest } = useDemoFlow();
+  const { state, update, toast } = useApp();
+  const { myBusiness, myBusinessError, currentRequest, setCurrentRequest } = useDemoFlow();
   const f = state.collabFilter;
   const bizId = myBusiness?.id;
 
@@ -97,6 +99,28 @@ export default function CollabTab() {
       collaborationTypeLabel: typeLabels(c),
     });
   };
+  const cancelingRef = useRef(false); // 더블 탭 방지
+  const cancel = async (c: CollabItem) => {
+    if (cancelingRef.current) return;
+    cancelingRef.current = true;
+    try {
+      await cancelCollabRequest(c.requestId);
+      if (__DEV__) console.log(`[collab] E-16 status=200 requestId=${lastRequestId}`);
+      toast('요청을 취소했어요');
+      if (currentRequest?.requestId === c.requestId) setCurrentRequest(null);
+    } catch (e) {
+      if (__DEV__) console.log(`[collab] E-16 status=${e instanceof ApiError ? e.status : 0} requestId=${lastRequestId}`);
+      toast(userMessage(e));
+    } finally {
+      cancelingRef.current = false;
+      setTick((t) => t + 1);
+    }
+  };
+  const confirmCancel = (c: CollabItem) =>
+    Alert.alert('보낸 요청을 취소할까요?', undefined, [
+      { text: '닫기', style: 'cancel' },
+      { text: '요청 취소', style: 'destructive', onPress: () => cancel(c) },
+    ]);
   const empty = (text: string) => <Txt tone="sub">{text}</Txt>;
 
   const renderBody = () => {
@@ -131,7 +155,16 @@ export default function CollabTab() {
             <Txt v="bold">보낸 요청</Txt>
             {!data.sent.length && empty('보낸 요청이 없어요')}
             {data.sent.map((c) => (
-              <ListCard key={c.requestId} title={c.partnerName} detail={typeLabels(c)} right={<Icon name="icon-plane" />} />
+              <ListCard
+                key={c.requestId}
+                title={c.partnerName}
+                detail={typeLabels(c)}
+                right={
+                  <Pressable accessibilityRole="button" hitSlop={8} onPress={() => confirmCancel(c)}>
+                    <Txt tone="sub">취소</Txt>
+                  </Pressable>
+                }
+              />
             ))}
           </>
         )}
