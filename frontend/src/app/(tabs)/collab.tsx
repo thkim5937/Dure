@@ -1,14 +1,13 @@
-// 20 협업 탭: 받은 요청 · 보낸 요청 · 진행 · 지난 협업
+// 20 협업 탭: 받은 요청 · 보낸 요청 · 진행 · 지난 협업 (서버 데이터만 써요)
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useApp, type CollabFilter } from '@/state/AppContext';
-import { IN_PROGRESS, MATCHES, PAST_COLLABS, RECEIVED_REQUESTS, SAMPLE_SENT, STORES } from '@/data';
-import { Card, Chip, Screen, Tag, Txt } from '@/components/ui';
+import { Button, Card, Chip, Screen, Txt } from '@/components/ui';
 import { Icon } from '@/components/icons';
 import { useDemoFlow } from '@/state/demoFlow';
-import { categoryLabel } from '@/lib/labels';
-import { loadReceivedRequests, loadRequestAccepted, type ReceivedRequest } from '@/lib/receivedRequests';
+import { categoryLabel, collabTypeLabel } from '@/lib/labels';
+import { loadCollabs, type CollabItem, type Collabs } from '@/lib/collabs';
 
 const FILTERS: [CollabFilter, string][] = [
   ['recv', '받은 요청'],
@@ -45,68 +44,144 @@ function ListCard({
   );
 }
 
+const typeLabels = (c: CollabItem) => c.collaborationTypes.map(collabTypeLabel).join(' · ');
+const progressDetail = (c: CollabItem) => c.ideaTitle || c.projectTitle || typeLabels(c);
+
 export default function CollabTab() {
   const { state, update } = useApp();
-  const { currentRequest, myBusiness } = useDemoFlow();
+  const { myBusiness, myBusinessError, setCurrentRequest } = useDemoFlow();
   const f = state.collabFilter;
-
-  // 화면에 돌아올 때마다 다시 읽어요 (DB 초기화 뒤에도 새 요청이 보이도록)
   const bizId = myBusiness?.id;
-  const [received, setReceived] = useState<{ bizId: number; rows: ReceivedRequest[] }>();
+
+  // 계정이 바뀌면 이전 가게의 행은 보여주지 않도록 가게 id로 묶어요. 다시 읽기에 실패해도 이전 행은 남겨요.
+  const [loaded, setLoaded] = useState<{ bizId: number; data: Collabs }>();
+  const [failed, setFailed] = useState<{ bizId: number; message: string }>();
+  const [tick, setTick] = useState(0); // 다시 시도 버튼
   useFocusEffect(
     useCallback(() => {
       if (bizId === undefined) return;
       let alive = true;
-      loadReceivedRequests(bizId).then((rows) => {
-        if (alive) setReceived({ bizId, rows });
-      });
+      loadCollabs(bizId)
+        .then((data) => {
+          if (!alive) return;
+          setLoaded({ bizId, data });
+          setFailed(undefined);
+          if (__DEV__) {
+            const n = (k: keyof Collabs) => data[k].length;
+            console.log(
+              `[collab] load ok received=${n('received')} sent=${n('sent')} matches=${n('matches')} doing=${n('doing')} past=${n('past')}`,
+            );
+          }
+        })
+        .catch((e) => {
+          if (!alive) return;
+          const message = (e as { message?: string }).message ?? String(e);
+          setFailed({ bizId, message });
+          if (__DEV__) console.log(`[collab] load failed: ${message}`);
+        });
       return () => {
         alive = false;
       };
-    }, [bizId]),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- f: 칩을 바꿀 때, tick: 다시 시도할 때도 읽어요
+    }, [bizId, f, tick]),
   );
-  // 상대가 수락한 요청만 진행(매치)에 올려요. 탭에 들어오거나 칩을 바꿀 때마다 다시 확인해요.
-  const requestId = currentRequest?.requestId;
-  const partnerId = currentRequest?.businessId;
-  const [checked, setChecked] = useState<{ requestId: number; accepted: boolean }>();
-  useFocusEffect(
-    useCallback(() => {
-      if (requestId === undefined || partnerId === undefined) return;
-      let alive = true;
-      loadRequestAccepted(requestId, partnerId).then((accepted) => {
-        if (alive && accepted !== undefined) setChecked({ requestId, accepted });
-      });
-      return () => {
-        alive = false;
-      };
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- f: 칩을 바꿀 때도 다시 읽어요
-    }, [requestId, partnerId, f]),
-  );
-  const requestAccepted = checked && checked.requestId === requestId ? checked.accepted : false;
-  // 계정이 바뀌면 이전 가게의 요청은 보여주지 않아요
-  const pending = received && received.bizId === bizId ? received.rows : [];
+  const data = loaded && loaded.bizId === bizId ? loaded.data : undefined;
+  const error = failed && failed.bizId === bizId ? failed.message : undefined;
 
-  // 방금 서버로 보낸 요청(수락 전), 앱에서 보낸 요청, 예시 요청 순서예요
-  const sent = [
-    ...(currentRequest && !requestAccepted
-      ? [{ name: currentRequest.businessName, detail: currentRequest.collaborationTypeLabel }]
-      : []),
-    ...[...state.sentList]
-      .reverse()
-      .map((r) => ({ name: STORES[r.storeId].name, detail: `${r.type} · ${r.when || '미정'}` })),
-    ...SAMPLE_SENT,
-  ];
+  const openProgress = (c: CollabItem) => {
+    setCurrentRequest({
+      requestId: c.requestId,
+      status: 'pending',
+      businessId: c.partnerId,
+      businessName: c.partnerName,
+      collaborationTypeLabel: typeLabels(c),
+    });
+  };
+  const empty = (text: string) => <Txt tone="sub">{text}</Txt>;
 
-  // 수락한 요청은 받은 요청에서 빼고, 최근에 수락한 것부터 진행에 보여줘요
-  const accepted = [...state.acceptedRecv].reverse().map((i) => RECEIVED_REQUESTS[i]);
-  const matches = MATCHES.filter((m) => !accepted.some((r) => r.storeId === m.storeId));
-  const newCount =
-    pending.length + RECEIVED_REQUESTS.filter((r, i) => r.isNew && !state.acceptedRecv.includes(i)).length;
-  const openIdeas = (storeId: (typeof MATCHES)[number]['storeId']) => {
-    update({ storeId, activeCollab: null });
-    router.push({ pathname: '/ideas', params: { sample: '1' } }); // 예시 카드는 예시 아이디어 화면
+  const renderBody = () => {
+    if (!myBusiness) return <Txt tone="sub">{myBusinessError ?? '내 가게를 불러오는 중이에요'}</Txt>;
+    if (!data && !error) return <Txt tone="sub">불러오는 중이에요</Txt>;
+    return (
+      <>
+        {error && (
+          <View className="gap-2">
+            <Txt tone="sub">협업을 불러오지 못했어요</Txt>
+            <Button label="다시 시도" variant="secondary" onPress={() => setTick((t) => t + 1)} />
+          </View>
+        )}
+        {data && f === 'recv' && (
+          <>
+            <Txt v="bold">받은 요청 {data.received.length}건</Txt>
+            {!data.received.length && empty('받은 요청이 없어요')}
+            {data.received.map((c) => (
+              <ListCard
+                key={c.requestId}
+                title={c.partnerName}
+                detail={[categoryLabel(c.partnerCategory), c.message].filter(Boolean).join(' · ')}
+                detailLines={1}
+                right={<Icon name="icon-plane" />}
+                onPress={() => router.push({ pathname: '/received-request', params: { id: String(c.requestId) } })}
+              />
+            ))}
+          </>
+        )}
+        {data && f === 'sent' && (
+          <>
+            <Txt v="bold">보낸 요청</Txt>
+            {!data.sent.length && empty('보낸 요청이 없어요')}
+            {data.sent.map((c) => (
+              <ListCard key={c.requestId} title={c.partnerName} detail={typeLabels(c)} right={<Icon name="icon-plane" />} />
+            ))}
+          </>
+        )}
+        {data && f === 'doing' && (
+          <>
+            <Txt v="bold">매치</Txt>
+            {!data.matches.length && empty('아직 매치가 없어요')}
+            {data.matches.map((c) => (
+              <ListCard
+                key={c.requestId}
+                title={c.partnerName}
+                detail={typeLabels(c)}
+                onPress={() => {
+                  openProgress(c);
+                  router.push('/ideas');
+                }}
+              />
+            ))}
+            <Txt v="bold" className="mt-11">
+              진행 중
+            </Txt>
+            {!data.doing.length && empty('진행 중인 협업이 없어요')}
+            {data.doing.map((c) => (
+              <ListCard
+                key={c.requestId}
+                title={c.partnerName}
+                detail={progressDetail(c)}
+                onPress={() => {
+                  openProgress(c);
+                  update({ activeCollab: { name: c.partnerName, title: progressDetail(c) } });
+                  router.push('/collab-detail');
+                }}
+              />
+            ))}
+          </>
+        )}
+        {data && f === 'past' && (
+          <>
+            <Txt v="bold">지난 협업 {data.past.length}건</Txt>
+            {!data.past.length && empty('지난 협업이 없어요')}
+            {data.past.map((c) => (
+              <ListCard key={c.requestId} title={c.partnerName} detail={progressDetail(c)} />
+            ))}
+          </>
+        )}
+      </>
+    );
   };
 
+  const doingCount = data ? data.matches.length + data.doing.length : 0;
   return (
     <Screen title="협업" back={false} big inTab gap={20}>
       {/* 네 칩을 한 줄에 똑같이 나눠 담아요 (좁은 폰에서도 줄바꿈 없이) */}
@@ -117,115 +192,12 @@ export default function CollabTab() {
             label={label}
             fill
             on={f === k}
-            badge={k === 'doing' && f !== 'doing' ? String(1 + state.acceptedRecv.length) : undefined}
+            badge={k === 'doing' && doingCount > 0 ? String(doingCount) : undefined}
             onPress={() => update({ collabFilter: k })}
           />
         ))}
       </View>
-
-      {f === 'recv' && (
-        <>
-          <Txt v="bold">받은 요청 {newCount}건</Txt>
-          {pending.map((r) => (
-            <ListCard
-              key={`request-${r.id}`}
-              title={r.senderName}
-              detail={[categoryLabel(r.senderCategory), r.message].filter(Boolean).join(' · ')}
-              detailLines={1}
-              right={<Icon name="icon-plane" />}
-              onPress={() => router.push({ pathname: '/received-request', params: { id: String(r.id) } })}
-            />
-          ))}
-          {RECEIVED_REQUESTS.map((r, i) =>
-            state.acceptedRecv.includes(i) ? null : (
-              <ListCard
-                key={r.storeId}
-                title={STORES[r.storeId].name}
-                detail={r.detail}
-                right={<Icon name="icon-plane" />}
-                onPress={() => router.push(`/received/${i}`)}
-              />
-            ),
-          )}
-        </>
-      )}
-
-      {f === 'sent' && (
-        <>
-          <Txt v="bold">보낸 요청</Txt>
-          {sent.map((r, i) => (
-            <ListCard key={i} title={r.name} detail={r.detail} right={<Icon name="icon-plane" />} />
-          ))}
-        </>
-      )}
-
-      {f === 'doing' && (
-        <>
-          <Txt v="bold">매치</Txt>
-          {accepted.map((r) => (
-            <ListCard
-              key={r.storeId}
-              title={STORES[r.storeId].name}
-              detail={r.detail}
-              onPress={() => openIdeas(r.storeId)}
-            />
-          ))}
-          {currentRequest && requestAccepted && (
-            <ListCard
-              title={currentRequest.businessName}
-              detail={currentRequest.collaborationTypeLabel}
-              onPress={() => router.push('/ideas')}
-            />
-          )}
-          {matches.map((m) => (
-            <ListCard
-              key={m.storeId}
-              title={STORES[m.storeId].name}
-              detail={m.detail}
-              onPress={() => openIdeas(m.storeId)}
-            />
-          ))}
-          <Txt v="bold" className="mt-11">
-            진행 중
-          </Txt>
-          {IN_PROGRESS.map((c) => (
-            <ListCard
-              key={c.name}
-              title={c.name}
-              detail={c.detail ?? ''}
-              right={
-                <View>
-                  <Tag label="확인함" />
-                </View>
-              }
-              onPress={() => {
-                update({ activeCollab: c });
-                router.push('/collab-detail');
-              }}
-            />
-          ))}
-        </>
-      )}
-
-      {f === 'past' && (
-        <>
-          <Txt v="bold">지난 협업 {PAST_COLLABS.length}건</Txt>
-          {PAST_COLLABS.map((c) => (
-            <ListCard
-              key={c.name}
-              title={c.name}
-              detail={c.detail ?? ''}
-              right={
-                <Txt v="bold">성과 보기</Txt>
-              }
-              onPress={() => {
-                update({ activeCollab: c });
-                router.push('/results');
-              }}
-            />
-          ))}
-        </>
-      )}
+      {renderBody()}
     </Screen>
   );
 }
