@@ -35,7 +35,10 @@ const TOOLS: { title: string; sub: string; tag: string; yellow?: boolean; icon: 
 
 export default function CollabDetail() {
   const { collab, store, toast } = useApp();
-  const { currentRequest, myBusiness } = useDemoFlow();
+  const { currentRequest, myBusiness, selectedIdeas } = useDemoFlow();
+  // 선택된 아이디어가 있는 협업이면 홍보 콘텐츠 화면으로 돌아갈 수 있어요
+  const hasContent =
+    !!currentRequest && !!selectedIdeas[currentRequest.requestId] && collab.name === currentRequest.businessName;
   // 가게 이름은 매치 화면(match.tsx)과 같은 곳에서 가져와요
   const partner = currentRequest?.businessName ?? store.name;
   const mine = currentRequest ? (myBusiness?.name ?? '내 가게') : '성수 봄빵 베이커리';
@@ -47,7 +50,11 @@ export default function CollabDetail() {
       gap={20}
       footer={
         <CtaBar
-          primary={{ label: '새로운 도구 만들기', onPress: soon }}
+          primary={
+            hasContent
+              ? { label: '홍보 콘텐츠 보기', onPress: () => router.push('/content') }
+              : { label: '새로운 도구 만들기', onPress: soon }
+          }
           secondary={{ label: '성과 보기', onPress: () => router.push('/results') }}
         />
       }

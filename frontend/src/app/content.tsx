@@ -6,6 +6,7 @@ import { useApp, type ContentTab } from '@/state/AppContext';
 import { useDemoFlow } from '@/state/demoFlow';
 import { ApiError, userMessage } from '@/lib/api';
 import { createContent } from '@/lib/endpoints';
+import { loadSavedPost } from '@/lib/savedContent';
 import {
   COUPON_LINK,
   HASHTAG_OPTIONS,
@@ -254,8 +255,22 @@ function ServerContent({ requestId, partnerName }: { requestId: number; partnerN
     if (busy.current) return;
     busy.current = true;
     try {
+      // 서버에 저장된 게시물을 먼저 읽고, 없을 때만 E-22로 만들어요. 읽기 실패는 E-22 없이 다시 시도 버튼만 보여요.
+      let saved;
+      try {
+        saved = await loadSavedPost(requestId);
+      } catch (e) {
+        if (__DEV__) console.log(`[content] read failed: ${(e as { message?: string }).message ?? String(e)}`);
+        if (alive.current) setFailed(true);
+        return;
+      }
+      if (saved) {
+        if (__DEV__) console.log(`[content] source=db chars=${saved.body.length}`);
+        setContent(requestId, saved);
+        return;
+      }
       const r = await createContent(requestId, 'post');
-      if (__DEV__) console.log(`[content] E-22 status=201 chars=${r.body.length} cached=no requestId=null`);
+      if (__DEV__) console.log(`[content] source=ai chars=${r.body.length}`);
       setContent(requestId, r); // 성공했을 때만 보관해요
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
@@ -283,17 +298,12 @@ function ServerContent({ requestId, partnerName }: { requestId: number; partnerN
     void fetchContent();
   };
 
-  // 처음 들어올 때 한 번만 불러와요. 보관된 값이 있으면 다시 부르지 않아요.
+  // 처음 들어올 때 한 번만, 항상 서버 읽기부터 시작해요.
   const attempted = useRef(false);
   useEffect(() => {
     if (attempted.current) return;
     attempted.current = true;
-    if (cached) {
-      if (__DEV__) console.log(`[content] E-22 status=- chars=${cached.body.length} cached=yes requestId=null`);
-      return;
-    }
     // 상태 변경은 모두 await 뒤에서 일어나요 (loading은 true로 시작). ideas.tsx와 같은 패턴이에요.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchContent();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

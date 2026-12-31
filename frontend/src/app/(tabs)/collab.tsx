@@ -51,7 +51,7 @@ const progressDetail = (c: CollabItem) => c.ideaTitle || c.projectTitle || typeL
 
 export default function CollabTab() {
   const { state, update, toast } = useApp();
-  const { myBusiness, myBusinessError, currentRequest, setCurrentRequest } = useDemoFlow();
+  const { myBusiness, myBusinessError, currentRequest, setCurrentRequest, setSelectedIdea } = useDemoFlow();
   const f = state.collabFilter;
   const bizId = myBusiness?.id;
 
@@ -194,6 +194,7 @@ export default function CollabTab() {
                 detail={progressDetail(c)}
                 onPress={() => {
                   openProgress(c);
+                  if (c.ideaId !== null) setSelectedIdea(c.requestId, { ideaId: c.ideaId, stage: c.stage });
                   update({ activeCollab: { name: c.partnerName, title: progressDetail(c) } });
                   router.push('/collab-detail');
                 }}

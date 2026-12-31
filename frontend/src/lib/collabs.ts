@@ -10,6 +10,8 @@ export type CollabItem = {
   collaborationTypes: string[];
   projectTitle: string;
   ideaTitle: string;
+  ideaId: number | null; // 선택된 아이디어 행 id
+  stage: string; // collab_projects.stage (프로젝트가 없으면 빈 문자열)
   createdAt: string;
   respondedAt: string;
 };
@@ -51,7 +53,7 @@ export async function loadCollabs(businessId: number): Promise<Collabs> {
     acceptedIds.length
       ? supabase
           .from('collab_contents')
-          .select('collab_request_id,title')
+          .select('id,collab_request_id,title')
           .in('collab_request_id', acceptedIds)
           .eq('content_type', 'collab_idea')
           .eq('is_selected', true)
@@ -63,7 +65,7 @@ export async function loadCollabs(businessId: number): Promise<Collabs> {
 
   const partnerById = new Map((partners.data ?? []).map((p) => [p.id, p]));
   const projectByReq = new Map((projects.data ?? []).map((p) => [p.request_id, p]));
-  const ideaByReq = new Map((ideas.data ?? []).map((i) => [i.collab_request_id, i.title as string]));
+  const ideaByReq = new Map((ideas.data ?? []).map((i) => [i.collab_request_id, i]));
 
   for (const r of rows) {
     const p = partnerById.get(partnerOf(r));
@@ -76,7 +78,9 @@ export async function loadCollabs(businessId: number): Promise<Collabs> {
       message: r.message ?? '',
       collaborationTypes: r.collaboration_types ?? [],
       projectTitle: project?.project_title ?? '',
-      ideaTitle: ideaByReq.get(r.id) ?? '',
+      ideaTitle: (ideaByReq.get(r.id)?.title as string | undefined) ?? '',
+      ideaId: (ideaByReq.get(r.id)?.id as number | undefined) ?? null,
+      stage: project?.stage ?? '',
       createdAt: r.created_at,
       respondedAt: r.responded_at ?? r.created_at,
     };

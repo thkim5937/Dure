@@ -6,6 +6,7 @@ import { useApp } from '@/state/AppContext';
 import { useDemoFlow, type CurrentRequest } from '@/state/demoFlow';
 import { ApiError, lastRequestId, userMessage } from '@/lib/api';
 import { createIdeas, selectIdea } from '@/lib/endpoints';
+import { loadSavedIdeas } from '@/lib/savedContent';
 import { DIRECTIONS, GOALS, IDEA_POOL } from '@/data';
 import { Button, Card, ChipGroup, CtaBar, FormField, Screen, Segmented, TitleRow, Txt } from '@/components/ui';
 
@@ -88,6 +89,7 @@ function ServerIdeas({ request }: { request: CurrentRequest }) {
   const cached = ideasByRequest[requestId];
   const [loading, setLoading] = useState(!cached); // 처음 들어올 때 바로 불러오므로 true로 시작해요
   const [notAccepted, setNotAccepted] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
   const [sel, setSel] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const loadingRef = useRef(false); // E-19 중복 호출 방지
@@ -100,14 +102,27 @@ function ServerIdeas({ request }: { request: CurrentRequest }) {
     };
   }, []);
 
+  // 서버에 저장된 아이디어를 먼저 읽고, 없을 때만 E-19로 만들어요. 읽기 실패는 E-19 없이 다시 시도 버튼만 보여요.
   const fetchIdeas = async () => {
     if (loadingRef.current) return;
     loadingRef.current = true;
     try {
-      const r = await createIdeas(requestId);
-      if (__DEV__) {
-        console.log(`[ideas] E-19 status=201 ideas=${r.ideas.length} cached=no requestId=${lastRequestId}`);
+      let saved;
+      try {
+        saved = await loadSavedIdeas(requestId);
+      } catch (e) {
+        if (__DEV__) console.log(`[ideas] read failed: ${(e as { message?: string }).message ?? String(e)}`);
+        if (alive.current) setReadFailed(true);
+        return;
       }
+      if (saved) {
+        if (__DEV__) console.log(`[ideas] source=db ideas=${saved.data.ideas.length}`);
+        setIdeas(requestId, saved.data);
+        if (alive.current) setSel(saved.selectedId);
+        return;
+      }
+      const r = await createIdeas(requestId);
+      if (__DEV__) console.log(`[ideas] source=ai ideas=${r.ideas.length}`);
       setIdeas(requestId, r); // 성공했을 때만 보관해요
     } catch (e) {
       const status = e instanceof ApiError ? e.status : 0;
@@ -125,22 +140,16 @@ function ServerIdeas({ request }: { request: CurrentRequest }) {
   const retry = () => {
     setLoading(true);
     setNotAccepted(false);
+    setReadFailed(false);
     void fetchIdeas();
   };
 
-  // 처음 들어올 때 한 번만 불러와요. 보관된 값이 있으면 다시 부르지 않아요.
+  // 처음 들어올 때 한 번만, 항상 서버 읽기부터 시작해요.
   const attempted = useRef(false);
   useEffect(() => {
     if (attempted.current) return;
     attempted.current = true;
-    if (cached) {
-      if (__DEV__) {
-        console.log(`[ideas] E-19 status=- ideas=${cached.ideas.length} cached=yes requestId=${lastRequestId}`);
-      }
-      return;
-    }
     // 상태 변경은 모두 await 뒤에서 일어나요 (loading은 true로 시작)
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchIdeas();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -183,6 +192,12 @@ function ServerIdeas({ request }: { request: CurrentRequest }) {
       <Segmented options={MODES} value="AI 추천" onChange={(m) => m === '직접 설정' && notReady()} />
       <Intro />
       {loading && <Txt tone="sub">AI가 협업 아이디어를 만들고 있어요. 10초쯤 걸릴 수 있어요.</Txt>}
+      {readFailed && (
+        <View className="gap-2">
+          <Txt tone="sub">저장된 아이디어를 불러오지 못했어요.</Txt>
+          <Button label="다시 시도" variant="ghost" onPress={retry} />
+        </View>
+      )}
       {notAccepted && (
         <View className="gap-2">
           <Txt tone="sub">아직 상대 가게가 요청을 수락하지 않았어요. 수락된 뒤에 다시 시도해 주세요.</Txt>
